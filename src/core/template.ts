@@ -1,4 +1,5 @@
 import { nodeChildNodes, parseInContext, parseSanitized, sanitizeMarkup } from './sanitize.js';
+import { isTrustedHTML, type TrustedHTML } from './trusted-types.js';
 
 /**
  * Markup to insert as HTML rather than as text: made by `raw()` (sanitized)
@@ -19,13 +20,17 @@ export interface Raw {
 }
 
 /**
- * Brands, through `Symbol.for` rather than module-local symbols: each
- * standalone `dist/browser/**\/define.js` bundle inlines its own copy of this
- * module, and markup made through one bundle must stay recognized in another.
+ * Brands, through `Symbol.for` rather than module-local symbols: a page can
+ * hold more than one copy of this module, and markup made through one copy
+ * must stay recognized in another. The `dist/browser` entries share a single
+ * copy (code splitting puts it in one chunk), but `dist/core` loaded
+ * alongside `dist/browser`, or two versions of the package, are two.
  */
 const RAW: unique symbol = Symbol.for('a11y-elements/raw');
-/** The markup as given. */
+/** The markup as given, always a string: copies of the library before 1.1 read it, and sanitize anything else. */
 const SOURCE: unique symbol = Symbol.for('a11y-elements/raw-source');
+/** Set by `trustedRaw()` when given a `TrustedHTML`: what is written to the sink. 1.1+ only. */
+const TRUSTED_HTML: unique symbol = Symbol.for('a11y-elements/raw-trusted-html');
 /** Set by `trustedRaw()`: insert unsanitized. */
 const TRUSTED: unique symbol = Symbol.for('a11y-elements/raw-trusted');
 
@@ -33,10 +38,12 @@ class Markup implements Raw {
   readonly [RAW] = true;
   readonly [SOURCE]: string;
   readonly [TRUSTED]: boolean;
+  readonly [TRUSTED_HTML]?: TrustedHTML;
 
-  constructor(source: string, trusted: boolean) {
+  constructor(source: string, trusted: boolean, trustedHtml?: TrustedHTML) {
     this[SOURCE] = source;
     this[TRUSTED] = trusted;
+    if (trustedHtml) this[TRUSTED_HTML] = trustedHtml;
   }
 
   get __html(): string {
@@ -59,8 +66,17 @@ export function raw(value: string): Raw {
   return new Markup(value == null ? '' : String(value), false);
 }
 
-/** Markup inserted exactly as given, unsanitized. Only for markup you wrote yourself — never for anything user input can reach. */
-export function trustedRaw(value: string): Raw {
+/**
+ * Markup inserted exactly as given, unsanitized. Only for markup you wrote
+ * yourself — never for anything user input can reach.
+ *
+ * Under a Trusted Types CSP (`require-trusted-types-for 'script'`) pass a
+ * `TrustedHTML` made by your own policy: a plain string is rejected by the
+ * browser when it is inserted. The library's `a11y-elements` policy only
+ * covers `raw()`, which it sanitizes.
+ */
+export function trustedRaw(value: string | TrustedHTML): Raw {
+  if (isTrustedHTML(value)) return new Markup(String(value), true, value);
   return new Markup(value == null ? '' : String(value), true);
 }
 
@@ -77,6 +93,9 @@ export function rawNodes(value: Raw, parent: Node | null): Node[] {
   const brand = value as unknown as Record<symbol, unknown>;
   const source = brand[SOURCE];
   if (typeof source !== 'string') return parseSanitized(value.__html, parent);
-  if (brand[TRUSTED] === true) return Array.from(nodeChildNodes(parseInContext(source, parent)));
+  if (brand[TRUSTED] === true) {
+    const trustedHtml = brand[TRUSTED_HTML];
+    return Array.from(nodeChildNodes(parseInContext(isTrustedHTML(trustedHtml) ? trustedHtml : source, parent)));
+  }
   return parseSanitized(source, parent);
 }

@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.0
+
+### Changes
+
+- Trusted Types support, opt-in. On a page whose CSP has `require-trusted-types-for 'script'`, every render of `raw()` markup used to throw: the library' sanitizer wrote strings to `innerHTML` and created no policy. Listing `a11y-elements` in the CSP's `trusted-types` now makes it work. The `a11y-elements` policy is created the first time `raw()` markup is parsed, and only where `trustedTypes` exists. It passes markup through as is, because that markup is parsed into an inert `<template>` document and sanitized before anything is attached. It's private to the library, and the library never creates a `default` policy. Without Trusted Types nothing changes. See [Trusted Types (CSP)](README.md#trusted-types-csp).
+
+- `trustedRaw()` also accepts a `TrustedHTML`. Its markup is never sanitized, so it doesn't go through the library's policy: under a Trusted Types CSP, pass it a value made by your own policy (`trustedRaw(myPolicy.createHTML(markup))`). A plain string still works where Trusted Types aren't enforced.
+
+- If the policy can't be created (`a11y-elements` isn't listed, or a second copy of the library renders without `'allow-duplicates'`), the library doesn't try again. When Trusted Types are enforced it also logs one warning naming the fix. A `trusted-types` list without `require-trusted-types-for` gets no warning, since plain strings still work there.
+
 ## 1.0.3
 
 ### Changes

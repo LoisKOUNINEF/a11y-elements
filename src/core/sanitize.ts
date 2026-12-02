@@ -1,5 +1,6 @@
 import { builtIn } from './builtin.js';
 import { doc } from './safe-dom.js';
+import { toTrustedHTML, type TrustedHTML } from './trusted-types.js';
 
 /**
  * DOM-based sanitizer behind `raw()`: markup is parsed once in the inert
@@ -80,7 +81,7 @@ const SCRIPT_OR_DATA_URL = /^(javascript|data):/i;
 /** Parses `source` as markup and returns it sanitized, as a string. Only for `String()` fallbacks: rendering inserts the nodes from `parseSanitized()` instead. */
 export function sanitizeMarkup(source: string): string {
   const holder = doc.createElement('template');
-  holder.innerHTML = source;
+  setHTML(holder, toTrustedHTML(source));
   sanitizeTemplate(holder);
   return holder.innerHTML;
 }
@@ -91,22 +92,31 @@ export function sanitizeMarkup(source: string): string {
  * and returns the resulting nodes.
  */
 export function parseSanitized(source: string, parent: Node | null): Node[] {
-  const root = parseInContext(source, parent);
+  const root = parseInContext(toTrustedHTML(source), parent);
   sanitizeNode(root);
   return Array.from(nodeChildNodes(root));
 }
 
-/** Parses `source` as markup with an element like `parent` as context, unsanitized: the holder of the parsed nodes. */
-export function parseInContext(source: string, parent: Node | null): ParentNode {
+/**
+ * Parses `source` as markup with an element like `parent` as context,
+ * unsanitized: the holder of the parsed nodes. `source` is written as given:
+ * under a Trusted Types CSP it must already be `TrustedHTML`.
+ */
+export function parseInContext(source: string | TrustedHTML, parent: Node | null): ParentNode {
   const holder = doc.createElement('template');
   const parentEl = parent && nodeType(parent) === ELEMENT_NODE ? (parent as Element) : null;
   if (parentEl && !templateContent(parentEl)) {
     const context = holder.content.ownerDocument.createElementNS(elementNamespace(parentEl), elementLocalName(parentEl));
-    context.innerHTML = source;
+    setHTML(context, source);
     return context;
   }
-  holder.innerHTML = source;
+  setHTML(holder, source);
   return holder.content;
+}
+
+/** `innerHTML` takes `TrustedHTML` as it does a string; TypeScript's DOM lib only knows the string. */
+function setHTML(el: Element, source: string | TrustedHTML): void {
+  el.innerHTML = source as string;
 }
 
 function isAllowedAttribute(name: string, value: string): boolean {

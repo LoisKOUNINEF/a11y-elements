@@ -14,3 +14,4 @@ export * from './safe-dom.js';
 export * from './transition.js';
 export * from './strings.js';
 export * from './define-element.js';
+export * from './announce.js';

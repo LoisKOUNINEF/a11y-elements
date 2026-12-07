@@ -1,0 +1,3 @@
+/* Everything <a11y-switch> needs, on its own: a11y-elements/css/switch.css.
+   The shared tokens are apart, in tokens.css (optional: every value has a fallback). */
+@import url('../components/switch/switch.css');

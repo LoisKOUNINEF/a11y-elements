@@ -1,0 +1,5 @@
+/* Everything <a11y-modal> needs, on its own: a11y-elements/css/modal.css.
+   The shared tokens are apart, in tokens.css (optional: every value has a fallback). */
+@import url('../overlays/core/overlay-runtime.css');
+@import url('../overlays/core/modal-overlay.keyframes.css');
+@import url('../overlays/modal/modal.css');

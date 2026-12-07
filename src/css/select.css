@@ -1,0 +1,3 @@
+/* Everything <a11y-select> needs, on its own: a11y-elements/css/select.css.
+   The shared tokens are apart, in tokens.css (optional: every value has a fallback). */
+@import url('../components/select/select.css');

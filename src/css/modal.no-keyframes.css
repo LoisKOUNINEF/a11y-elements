@@ -1,0 +1,5 @@
+/* <a11y-modal> without its @keyframes, for hosts that can't have global keyframe
+   names (a scoped widget): define your own and set the --a11y-*-animation-name
+   variables to them. Everything else is as in modal.css. */
+@import url('../overlays/core/overlay-runtime.css');
+@import url('../overlays/modal/modal.css');

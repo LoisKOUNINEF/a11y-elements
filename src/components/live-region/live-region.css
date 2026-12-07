@@ -1,0 +1,17 @@
+/* <a11y-live-region> carries its role and aria-live itself. visually-hidden
+   keeps it off screen while screen readers still read it. */
+a11y-live-region {
+  display: block;
+}
+
+a11y-live-region[visually-hidden] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

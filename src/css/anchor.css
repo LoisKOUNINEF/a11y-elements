@@ -1,0 +1,3 @@
+/* Everything <a11y-anchor> needs, on its own: a11y-elements/css/anchor.css.
+   The shared tokens are apart, in tokens.css (optional: every value has a fallback). */
+@import url('../components/anchor/anchor.css');

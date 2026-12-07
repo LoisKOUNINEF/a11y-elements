@@ -1,0 +1,4 @@
+/* Everything <a11y-progress> needs, on its own: a11y-elements/css/progress.css.
+   The shared tokens are apart, in tokens.css (optional: every value has a fallback). */
+@import url('../components/progress/progress.css');
+@import url('../components/progress/progress.keyframes.css');

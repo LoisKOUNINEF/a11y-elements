@@ -38,6 +38,13 @@ export interface IFocusTrapOptions {
    * when it's outside the container or can't take focus.
    */
   initialFocus?: HTMLElement | (() => HTMLElement | null) | null;
+  /**
+   * On `activate()`, focus the container itself, and move focus to the
+   * initial element only on `focusInitial()`. For dialogs that are inserted
+   * and faded in: VoiceOver misses a focus given on the same tick a dialog
+   * is inserted (still transparent), and then reads nothing in the dialog.
+   */
+  deferInitialFocus?: boolean;
 }
 
 export interface IFocusTrapHelperParams {
@@ -191,6 +198,7 @@ export class FocusTrapHelper {
   private _options: IFocusTrapOptions;
   private _inertTarget: HTMLElement | null = null;
   private _isActive = false;
+  private _initialFocusPending = false;
 
   constructor({ container, options = {} }: IFocusTrapHelperParams) {
     this._container = container;
@@ -200,6 +208,7 @@ export class FocusTrapHelper {
       onDeactivate: options.onDeactivate,
       inertTarget: options.inertTarget ?? null,
       initialFocus: options.initialFocus ?? null,
+      deferInitialFocus: options.deferInitialFocus ?? false,
     };
     this._boundKeyDown = this._handleKeyDown.bind(this);
   }
@@ -232,7 +241,12 @@ export class FocusTrapHelper {
     activeTraps.push(this);
     this._focusableElements = this._getFocusableElements();
 
-    if (this._focusableElements.length > 0) {
+    if (this._focusableElements.length > 0 && this._options.deferInitialFocus) {
+      this._firstFocusableElement = this._focusableElements[0] ?? null;
+      call(this._container, 'setAttribute', 'tabindex', '-1');
+      call(this._container, 'focus');
+      this._initialFocusPending = true;
+    } else if (this._focusableElements.length > 0) {
       this._firstFocusableElement = this._focusableElements[0] ?? null;
       const first = this._resolveInitialFocus() ?? this._firstFocusableElement;
       if (first) call(first, 'focus');
@@ -253,11 +267,26 @@ export class FocusTrapHelper {
     this._isActive = true;
   }
 
+  /**
+   * With `deferInitialFocus`: moves focus from the container to the initial
+   * element (or the first focusable one). Does nothing once done, or if focus
+   * already moved elsewhere meanwhile (the user clicked or tabbed).
+   */
+  public focusInitial(): void {
+    if (!this._isActive || !this._initialFocusPending) return;
+    this._initialFocusPending = false;
+    if (deepActiveElement() !== this._container) return;
+    this.updateFocusableElements();
+    const target = this._resolveInitialFocus() ?? this._focusableElements?.[0];
+    if (target) call(target, 'focus');
+  }
+
   /** `returnFocus: false` skips giving focus back, e.g. when the user already moved it elsewhere. */
   public deactivate({ returnFocus = true }: { returnFocus?: boolean } = {}): void {
     if (!this._isActive) return;
 
     doc.removeEventListener('keydown', this._boundKeyDown);
+    this._initialFocusPending = false;
     const index = activeTraps.indexOf(this);
     const wasTop = index === activeTraps.length - 1;
     if (index !== -1) activeTraps.splice(index, 1);

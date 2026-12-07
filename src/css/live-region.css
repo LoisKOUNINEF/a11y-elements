@@ -1,0 +1,3 @@
+/* Everything <a11y-live-region> needs, on its own: a11y-elements/css/live-region.css.
+   The shared tokens are apart, in tokens.css (optional: every value has a fallback). */
+@import url('../components/live-region/live-region.css');

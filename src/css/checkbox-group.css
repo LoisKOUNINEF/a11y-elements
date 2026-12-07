@@ -1,0 +1,4 @@
+/* Everything <a11y-checkbox-group> needs, on its own: a11y-elements/css/checkbox-group.css.
+   The shared tokens are apart, in tokens.css (optional: every value has a fallback). */
+@import url('../components/checkbox/checkbox.css');
+@import url('../components/checkbox-group/checkbox-group.css');

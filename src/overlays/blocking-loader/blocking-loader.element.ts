@@ -1,4 +1,5 @@
 import { A11yOverlayElement } from '../../core/a11y-overlay-element.js';
+import { announce } from '../../core/announce.js';
 import { focusReturnTarget } from '../../core/focus-trap.js';
 import { inertOutside, lockScroll, unlockScroll } from '../../core/overlay-registry.js';
 import { getString } from '../../core/strings.js';
@@ -50,6 +51,9 @@ export class BlockingLoaderElement extends A11yOverlayElement {
     this.setAttribute('tabindex', '-1');
     this.classList.add('a11y-blocking-loader-overlay');
     this._renderContent();
+    // VoiceOver doesn't read an alert that appears together with its text: also announce it
+    // through announce()'s region, which is already on the page.
+    announce(this.message ?? getString('loading'), { politeness: 'assertive' });
 
     this._restoreInert = inertOutside(this);
     this._returnFocusTo = focusReturnTarget();

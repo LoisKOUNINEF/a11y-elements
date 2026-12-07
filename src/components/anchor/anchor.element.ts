@@ -1,4 +1,5 @@
 import { A11yWrapperElement } from '../../core/a11y-wrapper-element.js';
+import { announce } from '../../core/announce.js';
 import { syncAttr } from '../../core/dom-sync.js';
 import { formatString, getString } from '../../core/strings.js';
 import { doc } from '../../core/safe-dom.js';
@@ -150,16 +151,6 @@ export class AnchorElement extends A11yWrapperElement {
     }, 100);
 
     const template = this.getAttribute('navigated-label') ?? getString('navigatedTo');
-    const announcement = doc.createElement('div');
-    announcement.setAttribute('role', 'status');
-    announcement.setAttribute('aria-live', 'polite');
-    announcement.setAttribute('aria-atomic', 'true');
-    announcement.className = 'a11y-visually-hidden';
-    doc.body.appendChild(announcement);
-    // Delay content so AT registers the live region before it receives text.
-    setTimeout(() => {
-      announcement.textContent = formatString(template, { name: targetName(target, id) });
-      setTimeout(() => announcement.remove(), 3000);
-    }, 100);
+    announce(formatString(template, { name: targetName(target, id) }));
   }
 }

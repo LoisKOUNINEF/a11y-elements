@@ -19,7 +19,7 @@
 }
 
 .a11y-modal-overlay.a11y-is-open {
-  animation: a11y-modal-show var(--a11y-modal-transition-duration, 0.3s) ease forwards;
+  animation: var(--a11y-modal-animation-name, a11y-modal-show) var(--a11y-modal-transition-duration, 0.3s) ease forwards;
 }
 
 .a11y-modal-wrapper {

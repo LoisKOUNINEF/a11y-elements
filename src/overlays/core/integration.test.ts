@@ -321,7 +321,8 @@ describe('a modal opened from a menu item', () => {
     expect(document.activeElement?.id).toBe('settings');
     document.getElementById('settings')!.click(); // opens the modal, then the menu closes ('item')
     expect(dropdown.open).toBe(false);
-    expect(modal.contains(document.activeElement)).toBe(true);
+    // In the dialog (on the dialog itself until it's shown).
+    expect(document.querySelector('.a11y-modal-wrapper')!.contains(document.activeElement)).toBe(true);
     modal.open = false;
     expect(document.activeElement).toBe(trigger);
   });

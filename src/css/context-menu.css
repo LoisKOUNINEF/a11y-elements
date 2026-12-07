@@ -1,0 +1,6 @@
+/* Everything <a11y-context-menu> needs, on its own: a11y-elements/css/context-menu.css.
+   The shared tokens are apart, in tokens.css (optional: every value has a fallback). */
+@import url('../overlays/core/overlay-runtime.css');
+@import url('../overlays/core/anchored-overlay-runtime.css');
+@import url('../overlays/core/menu-overlay-runtime.css');
+@import url('../overlays/context-menu/context-menu.css');

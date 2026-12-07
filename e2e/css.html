@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>a11y-elements per-element CSS</title>
+    <script>
+      // ?css=a11y.css or ?css=css/tabs.css,css/tokens.css: the stylesheets to load from /dist/.
+      for (const href of (new URLSearchParams(location.search).get('css') ?? '').split(',').filter(Boolean)) {
+        const link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = `/dist/${href}`;
+        document.head.append(link);
+      }
+    </script>
+    <script type="module" src="/dist/browser/all.js"></script>
+  </head>
+  <body></body>
+</html>

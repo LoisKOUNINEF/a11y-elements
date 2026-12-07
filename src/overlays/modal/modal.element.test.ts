@@ -14,6 +14,9 @@ function mount(innerHtml = '<h2>Settings</h2><p>Body</p>'): HTMLElement {
   return el;
 }
 
+/** Focus moves into a modal once it's shown: the frame after it opens (no transition under jsdom). */
+const shown = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+
 describe('a11y-modal', () => {
   it('opens declaratively via the open attribute', () => {
     const el = document.createElement('a11y-modal');
@@ -93,49 +96,55 @@ describe('a11y-modal — translated close button', () => {
 describe('a11y-modal initial focus', () => {
   const body = '<h2>Delete?</h2><input id="name"><button class="cancel">Cancel</button><button>Delete</button>';
 
-  it('focuses the × close button by default', () => {
+  it('focuses the × close button by default', async () => {
     const el = mount(body) as HTMLElement & { open: boolean };
     el.open = true;
+    await shown();
     expect(document.activeElement).toBe(el.querySelector('.a11y-modal-close-button'));
   });
 
-  it('focuses the element whose id is initial-focus', () => {
+  it('focuses the element whose id is initial-focus', async () => {
     const el = mount(body) as HTMLElement & { open: boolean };
     el.setAttribute('initial-focus', 'name');
     el.open = true;
+    await shown();
     expect(document.activeElement).toBe(el.querySelector('#name'));
   });
 
-  it('accepts a selector', () => {
+  it('accepts a selector', async () => {
     const el = mount(body) as HTMLElement & { open: boolean };
     el.setAttribute('initial-focus', '.cancel');
     el.open = true;
+    await shown();
     expect(document.activeElement).toBe(el.querySelector('.cancel'));
   });
 
-  it('honours a descendant with autofocus', () => {
+  it('honours a descendant with autofocus', async () => {
     const el = mount(body.replace('<button class="cancel">', '<button class="cancel" autofocus>')) as HTMLElement & {
       open: boolean;
     };
     el.open = true;
+    await shown();
     expect(document.activeElement).toBe(el.querySelector('.cancel'));
   });
 
-  it('falls back to the first focusable element when the target is missing, invalid or disabled', () => {
+  it('falls back to the first focusable element when the target is missing, invalid or disabled', async () => {
     for (const ref of ['missing', '[[', '#off']) {
       const el = mount(`${body}<button id="off" disabled>Off</button>`) as HTMLElement & { open: boolean };
       el.setAttribute('initial-focus', ref);
       el.open = true;
+      await shown();
       expect(document.activeElement, ref).toBe(el.querySelector('.a11y-modal-close-button'));
       el.remove();
     }
   });
 
-  it("ignores an id that's outside the modal", () => {
+  it("ignores an id that's outside the modal", async () => {
     document.body.insertAdjacentHTML('beforeend', '<button id="outside">Outside</button>');
     const el = mount(body) as HTMLElement & { open: boolean };
     el.setAttribute('initial-focus', 'outside');
     el.open = true;
+    await shown();
     expect(document.activeElement).toBe(el.querySelector('.a11y-modal-close-button'));
   });
 });
@@ -199,9 +208,10 @@ describe('a11y-modal — attributes changed while open', () => {
   const escape = () =>
     document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
 
-  it('non-dismissible removes the × button and stops Escape and backdrop clicks; removing it restores them', () => {
+  it('non-dismissible removes the × button and stops Escape and backdrop clicks; removing it restores them', async () => {
     const el = mount('<h2>Title</h2><button>OK</button>') as HTMLElement & { open: boolean };
     el.open = true;
+    await shown();
     expect(document.activeElement).toBe(document.querySelector('.a11y-modal-close-button'));
 
     el.setAttribute('non-dismissible', '');

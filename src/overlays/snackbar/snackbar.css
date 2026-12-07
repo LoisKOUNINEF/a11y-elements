@@ -59,12 +59,12 @@
     var(--a11y-snackbar-shadow-color, rgba(0, 0, 0, 0.3));
   gap: var(--a11y-snackbar-gap, 1rem);
   width: 100%;
-  animation: a11y-snackbar-fade-in var(--a11y-snackbar-animation-duration, 0.3s) ease;
+  animation: var(--a11y-snackbar-animation-name, a11y-snackbar-fade-in) var(--a11y-snackbar-animation-duration, 0.3s) ease;
 }
 
 /* Slides in from the edge it's pinned to. */
 .a11y-snackbar-region__stack[data-position^='top'] .a11y-snackbar {
-  animation-name: a11y-snackbar-fade-in-down;
+  animation-name: var(--a11y-snackbar-animation-name-down, a11y-snackbar-fade-in-down);
 }
 
 .a11y-snackbar--success {
@@ -120,16 +120,6 @@
 .a11y-snackbar__close:focus-visible {
   outline: 2px solid currentColor;
   outline-offset: 2px;
-}
-
-@keyframes a11y-snackbar-fade-in {
-  from { opacity: 0; transform: translateY(8px); }
-  to   { opacity: 1; transform: translateY(0); }
-}
-
-@keyframes a11y-snackbar-fade-in-down {
-  from { opacity: 0; transform: translateY(-8px); }
-  to   { opacity: 1; transform: translateY(0); }
 }
 
 @media (prefers-reduced-motion: reduce) {

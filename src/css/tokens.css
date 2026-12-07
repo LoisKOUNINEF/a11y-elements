@@ -1,0 +1,3 @@
+/* The shared :root tokens (status colors, z-index scale). Optional: every
+   element reads them with a fallback. Load it before your own overrides. */
+@import url('../overlays/core/overlay-variables.css');

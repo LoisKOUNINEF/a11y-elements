@@ -1,0 +1,5 @@
+/* Everything <a11y-tooltip> needs, on its own: a11y-elements/css/tooltip.css.
+   The shared tokens are apart, in tokens.css (optional: every value has a fallback). */
+@import url('../overlays/core/overlay-runtime.css');
+@import url('../overlays/core/anchored-overlay-runtime.css');
+@import url('../overlays/tooltip/tooltip.css');

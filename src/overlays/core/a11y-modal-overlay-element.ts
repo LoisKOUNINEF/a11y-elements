@@ -45,6 +45,7 @@ export abstract class A11yModalOverlayElement extends A11yOverlayElement {
   /** Completes a close whose transition is still running — see `_flushPendingHide()`. */
   private _pendingHide: (() => void) | null = null;
   private _cancelHideWait: (() => void) | null = null;
+  private _cancelFocusWait: (() => void) | null = null;
 
   get dismissible(): boolean {
     return !this.boolAttr('non-dismissible');
@@ -136,7 +137,9 @@ export abstract class A11yModalOverlayElement extends A11yOverlayElement {
       if (e.target === backdrop && this.dismissible) this.close('backdrop');
     });
 
-    this._focusTrap = new FocusTrapHelper({ container: wrapper, options: this.focusTrapOptions() });
+    // Focus goes to the dialog itself now, and to its first control (or initial focus) once
+    // it's shown below: VoiceOver misses a focus given while the dialog is just inserted.
+    this._focusTrap = new FocusTrapHelper({ container: wrapper, options: { ...this.focusTrapOptions(), deferInitialFocus: true } });
     this._focusTrap.activate();
     // After the trap took focus inside: inerting the focused trigger first would blur it.
     // Toast/banner regions stay reachable, so their announcements and buttons still work.
@@ -146,6 +149,10 @@ export abstract class A11yModalOverlayElement extends A11yOverlayElement {
       if (this._wrapper !== wrapper) return; // closed before this frame: don't animate it back in
       backdrop.classList.add('a11y-is-open');
       wrapper.classList.add('a11y-is-open');
+      this._cancelFocusWait = whenTransitionDone(wrapper, () => {
+        this._cancelFocusWait = null;
+        if (this._wrapper === wrapper) this._focusTrap?.focusInitial();
+      });
     });
 
     this._onShown();
@@ -160,6 +167,8 @@ export abstract class A11yModalOverlayElement extends A11yOverlayElement {
       return;
     }
 
+    this._cancelFocusWait?.();
+    this._cancelFocusWait = null;
     // Before the trap returns focus, which an inert trigger can't take.
     this._restoreInert?.();
     this._restoreInert = null;

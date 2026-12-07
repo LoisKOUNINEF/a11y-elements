@@ -1,0 +1,5 @@
+/* <a11y-notification-banner> without its @keyframes, for hosts that can't have global keyframe
+   names (a scoped widget): define your own and set the --a11y-*-animation-name
+   variables to them. Everything else is as in notification-banner.css. */
+@import url('../overlays/core/overlay-runtime.css');
+@import url('../overlays/notification-banner/notification-banner.css');

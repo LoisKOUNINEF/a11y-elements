@@ -1,0 +1,4 @@
+/* Everything <a11y-floating> needs, on its own: a11y-elements/css/floating.css.
+   The shared tokens are apart, in tokens.css (optional: every value has a fallback). */
+@import url('../overlays/core/overlay-runtime.css');
+@import url('../overlays/floating/floating.css');

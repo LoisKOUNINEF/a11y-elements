@@ -1,0 +1,52 @@
+/* Classes added by <a11y-reorder>: .a11y-reorder__list, .a11y-reorder__item,
+   .a11y-reorder__handle, .a11y-reorder__move, plus .a11y-reorder-grabbed on
+   the item picked up from the keyboard and .a11y-reorder-dragging on the item
+   being dragged. Your handles and buttons keep their own look: this only adds
+   what reordering needs. No @keyframes: safe as is for scoped hosts (widgets). */
+a11y-reorder {
+  display: block;
+}
+
+.a11y-reorder__item {
+  position: relative;
+  /* The others slide aside while one is dragged. */
+  transition: transform var(--a11y-reorder-transition-duration, 0.15s) ease;
+}
+
+.a11y-reorder__handle {
+  cursor: grab;
+  /* A finger on the handle drags the item, not the page. */
+  touch-action: none;
+  user-select: none;
+}
+
+.a11y-reorder__handle[aria-pressed="true"] {
+  background: var(--a11y-reorder-handle-background-pressed, var(--a11y-color-primary, #2563eb));
+  color: var(--a11y-reorder-handle-color-pressed, var(--a11y-color-surface, #ffffff));
+  cursor: grabbing;
+}
+
+.a11y-reorder-grabbed {
+  outline: var(--a11y-reorder-grabbed-outline-width, 2px) dashed var(--a11y-reorder-color-grabbed, var(--a11y-color-primary, #2563eb));
+  outline-offset: var(--a11y-reorder-grabbed-outline-offset, 2px);
+}
+
+.a11y-reorder-dragging {
+  z-index: 1;
+  background: var(--a11y-reorder-dragging-background, var(--a11y-color-surface, #ffffff));
+  box-shadow: var(--a11y-reorder-dragging-shadow, 0 4px 12px rgb(0 0 0 / 0.25));
+  /* It follows the pointer exactly. */
+  transition: none;
+  cursor: grabbing;
+}
+
+.a11y-reorder__move[aria-disabled="true"] {
+  opacity: var(--a11y-reorder-move-opacity-disabled, 0.4);
+  cursor: not-allowed;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .a11y-reorder__item {
+    transition: none;
+  }
+}

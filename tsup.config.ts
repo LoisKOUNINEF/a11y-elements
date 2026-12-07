@@ -41,8 +41,19 @@ const browserConfig = defineConfig({
 // component/overlay stylesheet) into a single dist/a11y.css, replacing the
 // old `sass` CLI compile — no Sass dependency, plain CSS + custom properties.
 // a11y-dark.css is the opt-in dark theme, shipped next to it.
+// dist/css/<element>.css: one self-contained file per element
+// (src/css/ barrels: the element's own CSS plus what it builds on), for pages
+// and scoped hosts (widgets, shadow roots) that load only what they use.
+function findCssEntries(dir: string): Record<string, string> {
+  const entries: Record<string, string> = {};
+  for (const file of readdirSync(dir)) {
+    if (file.endsWith('.css')) entries[`css/${file.replace(/\.css$/, '')}`] = join(dir, file);
+  }
+  return entries;
+}
+
 const cssConfig = defineConfig({
-  entry: { a11y: 'src/a11y.css', 'a11y-dark': 'src/a11y-dark.css' },
+  entry: { a11y: 'src/a11y.css', 'a11y-dark': 'src/a11y-dark.css', ...findCssEntries('src/css') },
   outDir: 'dist',
   clean: false,
   sourcemap: false,

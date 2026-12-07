@@ -1,0 +1,5 @@
+/* Everything <a11y-popover> needs, on its own: a11y-elements/css/popover.css.
+   The shared tokens are apart, in tokens.css (optional: every value has a fallback). */
+@import url('../overlays/core/overlay-runtime.css');
+@import url('../overlays/core/anchored-overlay-runtime.css');
+@import url('../overlays/popover/popover.css');

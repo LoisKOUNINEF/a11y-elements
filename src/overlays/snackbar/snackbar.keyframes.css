@@ -1,0 +1,13 @@
+/* <a11y-snackbar>'s keyframes, apart from snackbar.css so a host that can't have
+   global @keyframes names (a scoped widget) can leave them out, define its own
+   and point the --a11y-snackbar-animation-name* variables at them. */
+
+@keyframes a11y-snackbar-fade-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes a11y-snackbar-fade-in-down {
+  from { opacity: 0; transform: translateY(-8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}

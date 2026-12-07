@@ -1,5 +1,62 @@
 # Changelog
 
+## 1.2.0
+
+### Features
+
+- New `<a11y-tree>`: the WAI-ARIA Tree View pattern, over your own nested lists (`[data-tree-item]`, `[data-tree-label]`, `[data-tree-group]`, `[data-tree-toggle]`).
+  - Computes roles, levels, set size and position; names each item by its label; uses a roving `tabindex`.
+  - Keys: arrows, Home/End, `*`, typeahead and Enter.
+  - Optional selection: `selection="single"`, or `selection="multiple"` (`aria-multiselectable`).
+    - In multiple mode, Space and clicks toggle an item, so touch and screen reader users can select several too.
+    - Shift+Space, Shift+click, Shift+arrows and Ctrl+Shift+Home/End select ranges, and Ctrl/Cmd+A selects all, announcing the new count. Each toggle is announced too.
+    - `selectedKeys` reads or replaces the selection; `data-tree-selected` sets it initially.
+    - The selection is kept by key through re-renders and closed groups.
+    - `a11y-tree-change`'s detail and `onChange` also give every selected key.
+  - Lazy children: `data-tree-parent`, with `onToggle`/`a11y-tree-toggle` firing on every open or close.
+  - Focus and open state survive re-renders, by key.
+  - Methods: `expand()`, `collapse()`, `expandAll()`, `collapseAll()`, `reveal()` and `focusItem()`.
+  - Respects forced colors and `prefers-reduced-motion`. Has no keyframes.
+
+- New `<a11y-reorder>`: makes your own list reorderable by keyboard, single clicks and dragging, announcing every step. See [`a11y-reorder`](README.md#a11y-reorder).
+  - Each `[data-reorder-item="key"]` has a `[data-reorder-handle]` toggle button: a click, Space or Enter picks the item up, arrows/Home/End move it, Space/Enter/click drop it, Escape cancels. A click works with VoiceOver on iOS and NVDA's browse mode too.
+  - Optional `[data-reorder-move="up|down|first|last"]` buttons move an item in one click: the way to reorder without dragging that WCAG 2.5.7 asks for.
+  - Dragging the handle (mouse, pen, touch) slides the other items aside.
+  - It never reorders the DOM: render `detail.order` on `a11y-reorder-move`, `a11y-reorder-cancel` and `a11y-reorder-change`. Focus and the picked-up state survive re-renders that replace or move nodes.
+  - New strings to translate: `reorderItem`, `reorderInstructions`, `reorderMoveUp`, `reorderMoveDown`, `reorderMoveFirst`, `reorderMoveLast`, `reorderPickedUp`, `reorderMovedTo`, `reorderDropped`, `reorderCancelled`, `reorderMoved`.
+
+- New `<a11y-live-region>`: a live region you place yourself, for status text that stays on screen.
+  - `politeness="polite|assertive"` switches between `role="status"` and `role="alert"`, and `visually-hidden` hides it.
+
+- New `announce(message, { politeness })` has screen readers read a message, through a visually hidden live region at the end of `<body>`. It's exported from `a11y-elements/core`, every element entry and `all.js`.
+  - The region is emptied before each message, and a repeat gets an invisible trailing non-breaking space added or removed, so it's read again.
+  - Messages within 100 ms are read together.
+  - The text is removed after 5 s.
+  - Every bundle on the page shares the region.
+  - Modal layers never make it `inert`, so it works while a modal, drawer or the blocking loader is open.
+  - It's hidden with inline styles, so it needs no stylesheet. See [Announcements](README.md#announcements).
+
+### Changes
+
+- Per-element stylesheets: `a11y-elements/css/<name>.css` (`dist/css/<name>.css`), one for each element with styles. The shared `:root` tokens are in `css/tokens.css`(optional, since every element reads them with a fallback). `a11y.css` keeps every element and its output is unchanged. See [Per-element stylesheets](README.md#per-element-stylesheets).
+
+- Keyframes for hosts that can't declare global names. Each animation reads its name from a variable: `--a11y-spinner-animation-name`, `--a11y-skeleton-animation-name`, `--a11y-progress-animation-name`, `--a11y-modal-animation-name`, `--a11y-drawer-animation-name`, `--a11y-snackbar-animation-name(-down)` and `--a11y-notification-banner-animation-name(-up)`. Each one defaults to the current keyframes. The animated elements also come in a `css/<name>.no-keyframes.css` variant, so you can declare your own keyframes and point the variable at them. Overlay files have no `:root`, `html` or `body` rules, so they won't work in shadow roots.
+
+### Fixes
+
+- While a modal, drawer or emergency dialog is open, its dialog owns (`aria-owns`) the live regions at the end of `<body>`: `announce()`'s regions, and the toast and banner regions. Some screen readers (VoiceOver, reportedly) ignore everything outside an `aria-modal` dialog, live regions included.
+  - Ownership moves to the top dialog when modals are nested, and is removed on close. Ids you set in `aria-owns` stay.
+  - Only the accessibility tree changes, not the Tab order.
+  - The README's new [Reliability](README.md#reliability) section adds guidance, and `e2e/screen-readers.html` in the repository is a page for checking with real screen readers.
+
+- `<a11y-modal>`, `<a11y-drawer>` and `<a11y-emergency-dialog>` move focus to their first control (or `initial-focus`) once shown, after the open transition. Until then focus is on the dialog itself. A focus the user moves meanwhile is kept. `FocusTrapHelper` has a matching `deferInitialFocus` option and a `focusInitial()` method.
+
+- `<a11y-blocking-loader>` announces its message through `announce()`.
+
+- `<a11y-anchor>` announces same-page jumps through `announce()`.
+
+- `<a11y-file-input>`'s status now reads a repeated message again. A form reset also drops a pending announcement.
+
 ## 1.1.0
 
 ### Changes

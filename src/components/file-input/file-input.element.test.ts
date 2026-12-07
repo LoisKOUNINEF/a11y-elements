@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { ANNOUNCE_DELAY } from '../../core/announce.js';
 import '../label/define.js';
 import './define.js';
 import { formatSize, parseSize, type FileInputElement } from './file-input.element.js';
@@ -112,6 +113,11 @@ function drop(el: Element, files: File[]): void {
 const names = (el: FileInputElement) => el.getValue().map((f) => f.name);
 const listed = (el: FileInputElement) => [...el.querySelectorAll('.a11y-file-input__name')].map((n) => n.textContent);
 const status = (el: FileInputElement) => el.querySelector('.a11y-file-input__status')!.textContent;
+/** The status text once announced: it's set a moment after the change (emptied first, see setLiveText). */
+const announced = async (el: FileInputElement) => {
+  await new Promise((resolve) => setTimeout(resolve, ANNOUNCE_DELAY));
+  return status(el);
+};
 const rejected = (el: FileInputElement) => [...el.querySelectorAll('.a11y-file-input__rejected li')].map((li) => li.textContent);
 const removeButtons = (el: FileInputElement) => [...el.querySelectorAll<HTMLButtonElement>('.a11y-file-input__remove')];
 const states = (el: FileInputElement) => [...((el as any).internals.states as Set<string>)];
@@ -150,14 +156,14 @@ describe('a11y-file-input', () => {
     expect(el.querySelector('.a11y-file-input__status')!.getAttribute('role')).toBe('status');
   });
 
-  it('appends picks with `multiple`, skipping duplicates, and writes them back to the input', () => {
+  it('appends picks with `multiple`, skipping duplicates, and writes them back to the input', async () => {
     const { el, input } = mount();
     pick(input, [file('a.pdf'), file('b.pdf')]);
     pick(input, [file('b.pdf'), file('c.pdf')]);
     expect(names(el)).toEqual(['a.pdf', 'b.pdf', 'c.pdf']);
     expect([...input.files!].map((f) => f.name)).toEqual(['a.pdf', 'b.pdf', 'c.pdf']);
     expect(listed(el)).toEqual(['a.pdf', 'b.pdf', 'c.pdf']);
-    expect(status(el)).toBe('c.pdf added');
+    expect(await announced(el)).toBe('c.pdf added');
   });
 
   it('replaces the file without `multiple`', () => {
@@ -184,7 +190,7 @@ describe('a11y-file-input', () => {
   });
 
   describe('drag and drop', () => {
-    it('adds dropped files, fires input/change, and announces them', () => {
+    it('adds dropped files, fires input/change, and announces them', async () => {
       const { el, input } = mount();
       const changes = vi.fn();
       input.addEventListener('change', changes);
@@ -193,7 +199,7 @@ describe('a11y-file-input', () => {
       expect(names(el)).toEqual(['a.pdf', 'b.pdf']);
       expect(changes).toHaveBeenCalledTimes(1);
       expect(el.onChange).toHaveBeenCalledTimes(1);
-      expect(status(el)).toBe('2 files added');
+      expect(await announced(el)).toBe('2 files added');
     });
 
     it('shows the drag-over state while files are over it, whatever child they cross', () => {
@@ -241,12 +247,12 @@ describe('a11y-file-input', () => {
   });
 
   describe('rules', () => {
-    it('rejects files `accept` rules out — on drop too — and lists and announces why', () => {
+    it('rejects files `accept` rules out — on drop too — and lists and announces why', async () => {
       const { el } = mount(FIELD.replace('multiple', 'multiple accept=".pdf, image/*"'));
       drop(el, [file('a.pdf'), file('b.png', 10, 'image/png'), file('c.exe', 10, 'application/x-msdownload')]);
       expect(names(el)).toEqual(['a.pdf', 'b.png']);
       expect(rejected(el)).toEqual(['c.exe wasn’t added: this type of file isn’t allowed']);
-      expect(status(el)).toBe('2 files added. c.exe wasn’t added: this type of file isn’t allowed');
+      expect(await announced(el)).toBe('2 files added. c.exe wasn’t added: this type of file isn’t allowed');
     });
 
     it('rejects files over max-size and past max-files', () => {
@@ -311,7 +317,7 @@ describe('a11y-file-input', () => {
       expect(button!.type).toBe('button');
     });
 
-    it('removes the file, announces it and moves focus to the next, then previous file, then the input', () => {
+    it('removes the file, announces it and moves focus to the next, then previous file, then the input', async () => {
       const { el, input } = mount();
       pick(input, [file('a.pdf'), file('b.pdf'), file('c.pdf')]);
       const changes = vi.fn();
@@ -320,7 +326,7 @@ describe('a11y-file-input', () => {
       removeButtons(el)[1]!.click();
       expect(names(el)).toEqual(['a.pdf', 'c.pdf']);
       expect([...input.files!].map((f) => f.name)).toEqual(['a.pdf', 'c.pdf']);
-      expect(status(el)).toBe('b.pdf removed');
+      expect(await announced(el)).toBe('b.pdf removed');
       expect(changes).toHaveBeenCalledTimes(1);
       expect(document.activeElement).toBe(removeButtons(el)[1]); // c.pdf
 
@@ -373,7 +379,7 @@ describe('a11y-file-input', () => {
   });
 
   describe('API', () => {
-    it('setValue, removeFile and clear are silent; addFiles acts like a drop', () => {
+    it('setValue, removeFile and clear are silent; addFiles acts like a drop', async () => {
       const { el, input } = mount();
       const changes = vi.fn();
       input.addEventListener('change', changes);
@@ -389,7 +395,7 @@ describe('a11y-file-input', () => {
       el.addFiles([file('c.pdf')]);
       expect(names(el)).toEqual(['c.pdf']);
       expect(changes).toHaveBeenCalledTimes(1);
-      expect(status(el)).toBe('c.pdf added');
+      expect(await announced(el)).toBe('c.pdf added');
     });
 
     it('setValue still applies the rules', () => {

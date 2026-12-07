@@ -1,0 +1,5 @@
+/* Everything <a11y-textarea> needs, on its own: a11y-elements/css/textarea.css.
+   The shared tokens are apart, in tokens.css (optional: every value has a fallback). */
+@import url('../core/field.css');
+@import url('../components/label/label.css');
+@import url('../components/textarea/textarea.css');

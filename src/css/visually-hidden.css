@@ -1,0 +1,3 @@
+/* Everything <a11y-visually-hidden> needs, on its own: a11y-elements/css/visually-hidden.css.
+   The shared tokens are apart, in tokens.css (optional: every value has a fallback). */
+@import url('../components/visually-hidden/visually-hidden.css');

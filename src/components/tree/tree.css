@@ -1,0 +1,132 @@
+/* Classes added by <a11y-tree>: .a11y-tree__root (the list with role="tree"),
+   .a11y-tree__item, .a11y-tree__label (the row), .a11y-tree__group and
+   .a11y-tree__toggle. Focus sits on the item (the <li>, subtree included), so
+   it is drawn on its row instead. No @keyframes: the chevron turns with a
+   transition, so this file is safe as is for scoped hosts (widgets). */
+a11y-tree {
+  display: block;
+}
+
+.a11y-tree__root,
+.a11y-tree__group {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.a11y-tree__group {
+  padding-inline-start: var(--a11y-tree-indent, 1.25rem);
+}
+
+.a11y-tree__group[hidden] {
+  display: none;
+}
+
+.a11y-tree__item {
+  outline: none;
+}
+
+.a11y-tree__label {
+  display: flex;
+  align-items: center;
+  gap: var(--a11y-tree-gap, 0.25rem);
+  min-block-size: var(--a11y-tree-row-min-height, 1.75rem);
+  padding: var(--a11y-tree-row-padding, 0.125rem 0.5rem);
+  border-inline-start: var(--a11y-tree-selected-indicator-width, 3px) solid transparent;
+  border-radius: var(--a11y-tree-row-border-radius, 4px);
+  background: var(--a11y-tree-row-background, transparent);
+  color: var(--a11y-tree-color-text, var(--a11y-color-text-default, #111827));
+  font-size: var(--a11y-tree-font-size, 1rem);
+  line-height: var(--a11y-tree-line-height, 1.5);
+  cursor: default;
+  user-select: none;
+}
+
+.a11y-tree__label:hover {
+  background: var(--a11y-tree-row-background-hover, var(--a11y-color-surface-muted, #f3f4f6));
+}
+
+.a11y-tree__item[aria-selected="true"] > .a11y-tree__label {
+  border-inline-start-color: var(--a11y-tree-color-selected, var(--a11y-color-primary, #2563eb));
+  background: var(--a11y-tree-row-background-selected, var(--a11y-color-surface-muted, #f3f4f6));
+  color: var(--a11y-tree-color-text-selected, var(--a11y-color-text-default, #111827));
+}
+
+.a11y-tree__item:focus-visible > .a11y-tree__label {
+  outline: var(--a11y-tree-focus-outline-width, 2px) solid var(--a11y-tree-color-focus, var(--a11y-color-focus, var(--a11y-color-primary, #2563eb)));
+  outline-offset: var(--a11y-tree-focus-outline-offset, -2px);
+}
+
+/* The chevron: two borders of a square, turned to point forward (closed)
+   or down (open). */
+.a11y-tree__toggle {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--a11y-tree-toggle-size, 1.25rem);
+  block-size: var(--a11y-tree-toggle-size, 1.25rem);
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--a11y-tree-color-toggle, var(--a11y-color-text-muted, #4b5563));
+  font: inherit;
+  cursor: pointer;
+}
+
+.a11y-tree__toggle::before {
+  content: "";
+  inline-size: var(--a11y-tree-chevron-size, 0.4rem);
+  block-size: var(--a11y-tree-chevron-size, 0.4rem);
+  border-right: var(--a11y-tree-chevron-thickness, 2px) solid currentColor;
+  border-bottom: var(--a11y-tree-chevron-thickness, 2px) solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform var(--a11y-tree-transition-duration, 0.15s) ease;
+}
+
+.a11y-tree__toggle:dir(rtl)::before {
+  transform: rotate(135deg);
+}
+
+.a11y-tree__item[aria-expanded="true"] > .a11y-tree__toggle::before,
+.a11y-tree__item[aria-expanded="true"] > .a11y-tree__label .a11y-tree__toggle::before {
+  transform: rotate(45deg);
+}
+
+/* A leaf keeps its toggle's room, so labels line up across levels. */
+.a11y-tree__item:not([aria-expanded]) > .a11y-tree__toggle,
+.a11y-tree__item:not([aria-expanded]) > .a11y-tree__label .a11y-tree__toggle {
+  visibility: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .a11y-tree__toggle::before {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .a11y-tree__label:hover {
+    background: none;
+  }
+
+  .a11y-tree__item[aria-selected="true"] > .a11y-tree__label {
+    forced-color-adjust: none;
+    border-inline-start-color: HighlightText;
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  .a11y-tree__item:focus-visible > .a11y-tree__label {
+    outline-color: CanvasText;
+  }
+
+  .a11y-tree__toggle {
+    color: CanvasText;
+  }
+
+  .a11y-tree__item[aria-selected="true"] > .a11y-tree__label .a11y-tree__toggle {
+    color: HighlightText;
+  }
+}

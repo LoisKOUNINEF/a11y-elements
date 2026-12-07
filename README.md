@@ -18,14 +18,17 @@ Framework-agnostic accessibility Custom Elements (Web Components). A behavior la
 - [`<a11y-focusable>`](#a11y-focusable)
 - [`<a11y-input>`](#a11y-input)
 - [`<a11y-label>`](#a11y-label)
+- [`<a11y-live-region>`](#a11y-live-region)
 - [`<a11y-picture>`](#a11y-picture)
 - [`<a11y-progress>`](#a11y-progress)
 - [`<a11y-radio-group>`](#a11y-radio-group)
+- [`<a11y-reorder>`](#a11y-reorder)
 - [`<a11y-select>`](#a11y-select)
 - [`<a11y-skeleton>`](#a11y-skeleton)
 - [`<a11y-spinner>`](#a11y-spinner)
 - [`<a11y-switch>`](#a11y-switch)
 - [`<a11y-tabs>`](#a11y-tabs)
+- [`<a11y-tree>`](#a11y-tree)
 - [`<a11y-textarea>`](#a11y-textarea)
 - [`<a11y-visually-hidden>`](#a11y-visually-hidden)
 
@@ -101,6 +104,48 @@ import { A11yElement } from 'a11y-elements/core';
 
 Importing a component's subpath also adds its tag to TypeScript's `HTMLElementTagNameMap`, so exact-tag lookups such as `document.createElement('a11y-checkbox')` or `document.querySelector('a11y-checkbox')` come back typed as `CheckboxElement` without a cast.
 
+### Per-element stylesheets
+
+`a11y.css` holds every element. To load only what you use, each element also has its own stylesheet, `a11y-elements/css/<name>.css` (`dist/css/<name>.css`):
+
+```html
+<link rel="stylesheet" href="node_modules/a11y-elements/dist/css/tabs.css" />
+<link rel="stylesheet" href="node_modules/a11y-elements/dist/css/textarea.css" />
+```
+
+```js
+import 'a11y-elements/css/tabs.css';
+```
+
+```scss
+@use 'pkg:a11y-elements/css/tabs.css'; // Sass, with its NodePackageImporter
+```
+
+* Each file has everything its element needs. `textarea.css` includes the field parts (`<a11y-label>`, `<a11y-hint>`, `<a11y-error>`, `<a11y-counter>`), `checkbox-group.css` includes the checkbox, and each overlay includes its runtime styles. Loading several files repeats what they share. That's harmless, and costs little once compressed.
+* Styles come out the same as with `a11y.css`.
+* The shared `:root` tokens (status colors, z-index scale, see [Shared tokens](#shared-tokens)) are in `css/tokens.css`. It's optional: every element reads them with a fallback. Load it before your own overrides of those tokens. Element files never include it, so a file loaded later can't reset your values.
+* `a11y-dark.css` works with these files too.
+* `<a11y-focusable>` has no stylesheet.
+
+#### Scoped hosts (widgets, shadow roots)
+
+A stylesheet compiled under a widget's own tags (light DOM) can't declare global `@keyframes` names, and `:root`/`html`/`body` rules never match there.
+
+* The non-overlay files have no `:root`, `html` or `body` rules.
+* The animated elements also come in a `.no-keyframes` variant: `spinner`, `skeleton`, `progress`, `blocking-loader`, `modal`, `drawer`, `emergency-dialog`, `snackbar` and `notification-banner`. Each animation reads its name from a variable, so you can declare your own keyframes and point the variable at them:
+
+```scss
+@use 'pkg:a11y-elements/css/spinner.no-keyframes.css';
+
+@keyframes my-widget-spin { to { transform: rotate(360deg); } }
+my-widget { --a11y-spinner-animation-name: my-widget-spin; }
+```
+
+* Instead of `tokens.css` or `a11y-dark.css`, set the `--a11y-color-*` semantic variables on your own element. Custom properties inherit into every element inside it.
+* In a shadow root, adopt the file as is (`adoptedStyleSheets`, or a `<link>` inside the root). Keyframes declared in a shadow root apply there, so the complete files work.
+* Overlays move to `document.body`, out of a widget's element and out of any shadow root, so they aren't styled there.
+* Inside a shadow root, two behaviors look ids up in the document, so they find nothing: `<a11y-tabs>`'s handling of same-page links and hashes, and `<a11y-anchor>`'s `aria-labelledby` text.
+
 ### Trusted Types (CSP)
 
 On a page whose Content Security Policy has `require-trusted-types-for 'script'`, list `a11y-elements` in `trusted-types`:
@@ -116,6 +161,37 @@ Without Trusted Types nothing changes. With them:
 * **`String(raw(…))` and `.__html` are strings.** If you assign them to `innerHTML` yourself, that's your own sink, and it needs your own policy.
 * **Loading two copies of the library** (two versions, or `dist/core` alongside `dist/browser`) makes two policies with the same name. The second copy to render logs a warning and its content is rejected, unless the CSP allows duplicates: `trusted-types a11y-elements 'allow-duplicates'`. One `dist/browser` load is a single copy: its elements share one chunk.
 * `h()` sets attributes with `setAttribute()`, so `h('script', { src })` is a Trusted Types sink of yours, and the browser rejects it without a `TrustedScriptURL`.
+
+### Announcements
+
+`announce()` has screen readers read a message that has no place on screen: "Copied", "3 results", "Saved".
+
+```js
+import { announce } from 'a11y-elements/core'; // every element entry and all.js export it too
+
+announce('Copied to the clipboard');
+announce('Connection lost', { politeness: 'assertive' });
+```
+
+* It writes to a visually hidden live region at the end of `<body>`: `role="status"` for polite messages (the default), `role="alert"` for assertive ones. Keep assertive for urgent messages: it interrupts the user. Every bundle on the page shares the same region.
+* The same message twice is read twice: the region is emptied first, and a repeat gets an invisible trailing non-breaking space added or removed, since VoiceOver skips a text identical to the one it just read.
+* Messages sent within 100 ms of each other are read together ("3 files added. 1 file rejected."), so none is lost.
+* The text is removed 5 seconds later, so nobody finds it later while browsing the page.
+* It works while a modal, drawer or the blocking loader is open: those make the rest of the page `inert`, but never this region.
+* It needs no stylesheet: the region is hidden through inline styles set from script, which a strict `style-src` CSP allows.
+* It works for content in shadow roots and widgets too, since the region is in the page.
+
+For status text that stays on screen, use [`<a11y-live-region>`](#a11y-live-region).
+
+#### Reliability
+
+Screen readers differ in how they handle live regions. The library does what it can, and the rest is up to how you use announcements:
+
+* **Modal dialogs own the regions while open.** An open modal, drawer or emergency dialog points its `aria-owns` at `announce()`'s regions and at the toast and banner regions. VoiceOver ignores everything outside an `aria-modal` dialog, live regions included (checked by hand: without `aria-owns`, an announcement made while a modal is open isn't read); owned, the regions count as inside it. Only the accessibility tree changes: the Tab order stays the same. Ids you put in the dialog's `aria-owns` yourself are kept.
+* **Never make an announcement the only way information reaches the user.** Keep errors visible next to their field (the field elements do this) and outcomes visible on the page. A missed announcement should cost the user little.
+* **Inside a dialog, put an `<a11y-live-region>` in the dialog's own content.** It's inside the modal, so every screen reader reads it. This is the most reliable option.
+* **Avoid critical toasts while a modal is open.** Show the message inside the dialog, or after it closes.
+* **Check it yourself:** `e2e/screen-readers.html` in the repository lists each scenario with what you should hear, for VoiceOver, NVDA, JAWS and TalkBack.
 
 ### Translating built-in strings
 
@@ -154,6 +230,17 @@ setStrings({
 | `fileTypeRejected` | `{name} wasn’t added: this type of file isn’t allowed` | a file `accept` rules out | `type-rejected-message` |
 | `fileSizeRejected` | `{name} wasn’t added: it’s larger than {maxSize}` | a file over `max-size` | `size-rejected-message` |
 | `fileCountRejected` | `{name} wasn’t added: too many files (maximum {max})` | a file past `max-files` | `count-rejected-message` |
+| `reorderItem` | `Reorder {name}` | the name of each `<a11y-reorder>` handle | your own `aria-label` |
+| `reorderInstructions` | `Press Space to pick up. Use the arrow keys to move, Space to drop, Escape to cancel.` | the handles' description | — |
+| `reorderMoveUp` / `reorderMoveDown` | `Move {name} up` / `Move {name} down` | `<a11y-reorder>` move buttons | your own `aria-label` |
+| `reorderMoveFirst` / `reorderMoveLast` | `Move {name} to the top` / `Move {name} to the bottom` | the same | your own `aria-label` |
+| `reorderPickedUp` | `{name} picked up. Position {position} of {count}.` | what `<a11y-reorder>` announces on a pick-up | — |
+| `reorderMovedTo` | `Moved to position {position} of {count}.` | each keyboard step | — |
+| `reorderDropped` | `{name} dropped at position {position} of {count}.` | a drop | — |
+| `reorderCancelled` | `Reorder cancelled. {name} back at position {position} of {count}.` | Escape | — |
+| `reorderMoved` | `{name} moved to position {position} of {count}.` | a move button, or a drag | — |
+| `treeSelectedCount` | `{count} selected` | a range or select all in `<a11y-tree selection="multiple">` | — |
+| `treeItemSelected` / `treeItemDeselected` | `{name} selected` / `{name} deselected` | a toggle in `<a11y-tree selection="multiple">` | — |
 
 * An instance attribute wins over `setStrings()`, which wins over the default. Keys you leave out keep their current value.
 * Elements already on the page update right away, so calling it again on a language switch is enough.
@@ -648,6 +735,31 @@ A `*` marks a required field. It's CSS only and hidden from screen readers, whic
 
 </details>
 
+### `a11y-live-region`
+
+A live region you place yourself, for status text that stays on screen ("4 matches", "All changes saved").
+
+```html
+<p>Search: <a11y-live-region></a11y-live-region></p>
+```
+
+```js
+document.querySelector('a11y-live-region').announce('4 matches');
+```
+
+* It gets `role="status"`, `aria-live="polite"` and `aria-atomic="true"`. With `politeness="assertive"`, it gets `role="alert"` and `aria-live="assertive"` instead.
+* Put it in the page **empty, before its first message**: a region added together with its text isn't read.
+* `announce(text)` shows `text` a moment later, without emptying it first (no flicker). When it's the same as the text shown, an invisible trailing non-breaking space is added or removed, so it's read again. The text then stays. Text you put in it yourself is read too, except an exact repeat.
+* `visually-hidden` keeps it off screen while screen readers still read it.
+
+| Name | Kind | Default | Description |
+| --- | --- | --- | --- |
+| `politeness` | attribute / property | `polite` | `polite` (a status) or `assertive` (an alert, which interrupts the user). |
+| `visually-hidden` | attribute | — | Hides the region visually. |
+| `announce(text)` | method | — | Shows `text` and has it read, even when unchanged. `''` empties it silently. |
+
+No CSS variables.
+
 ### `a11y-picture`
 
 Wraps a `<picture>`/`<img>` and optional `<figcaption>`, yours or generated from attributes, as `role="figure"`. An image with `alt=""` and no caption is treated as decorative and hidden from assistive tech (`aria-hidden="true"`).
@@ -737,6 +849,7 @@ A labelled progress bar around a native `<progress>`. Without `value`, it shows 
 
 | Variable | Default |
 | --- | --- |
+| `--a11y-progress-animation-name` | `a11y-progress-indeterminate` |
 | `--a11y-progress-bar-border-radius` | `9999px` |
 | `--a11y-progress-bar-height` | `0.5rem` |
 | `--a11y-progress-bar-transition-duration` | `0.3s` |
@@ -795,6 +908,76 @@ Wraps your radios in a `<fieldset>` with a `<legend>`. Give every radio the same
 | `--a11y-radio-group-legend-margin-bottom` | `0.5rem` |
 | `--a11y-radio-group-option-gap` | `0.5rem` |
 | `--a11y-radio-group-options-gap` | `0.5rem` |
+
+</details>
+
+### `a11y-reorder`
+
+Makes your own list reorderable by keyboard, by single clicks (move buttons) and by dragging, announcing every step. It never changes the DOM order itself: it fires events with the new order, and your code renders it. That keeps it safe for lists a framework renders.
+
+```html
+<a11y-reorder label="Shopping list">
+  <ul>
+    <li data-reorder-item="milk">
+      <button data-reorder-handle>⋮⋮</button>
+      <span data-reorder-label>Milk</span>
+      <button data-reorder-move="up">↑</button>
+      <button data-reorder-move="down">↓</button>
+    </li>
+    <li data-reorder-item="eggs">…</li>
+  </ul>
+</a11y-reorder>
+```
+
+* **Items** are the `[data-reorder-item="key"]` elements, in document order. Each is named by its `[data-reorder-label]`, else its whole text. Items of a nested `<a11y-reorder>` belong to that one.
+* **The handle** (`[data-reorder-handle]`) is a toggle button: named "Reorder Milk", `aria-pressed` while picked up, and described by visually hidden instructions. A non-`<button>` handle gets `role="button"` and `tabindex="0"`.
+  * A click, Space or Enter picks the item up. A click is also what VoiceOver on iOS and NVDA in browse mode send, so they can pick it up too.
+  * Then ↑/↓/Home/End move it, Space, Enter or a click drop it, and Escape cancels. Leaving the handle (Tab, a click elsewhere) drops it where it is.
+* **Move buttons** (`[data-reorder-move="up|down|first|last"]`, optional) move an item in one click. They're the way to reorder without dragging that WCAG 2.5.7 asks for, and they work with every pointer, switch and screen reader. They're named "Move Milk up", "Move Milk to the top" and so on, and get `aria-disabled="true"` at the ends (not `disabled`, which would drop focus). After a move, focus stays on the same button of the moved item, or the opposite one once it reaches an end.
+* **Dragging** the handle with a mouse, pen or finger slides the other items aside. It starts after 4 px of movement, so a click still picks up. Escape cancels a drag. Lists don't scroll by themselves while dragging, so in a long list use the keyboard or the move buttons.
+* **Focus survives your re-renders.** Focus and the picked-up state follow each item's key, whether your code replaces the nodes or moves them.
+* **Names and labels you set yourself** (`aria-label`, `aria-labelledby`, `aria-describedby` ids) are kept. A list that isn't a `<ul>` or `<ol>` gets `role="list"`, and its items `role="listitem"`.
+* **Announcements** go through [`announce()`](#announcements): "Milk picked up. Position 1 of 3.", "Moved to position 2 of 3.", "Milk dropped at position 2 of 3.", and so on. These strings and the labels can be [translated](#translating-built-in-strings).
+
+Render the new order on `a11y-reorder-move`, `a11y-reorder-cancel` and `a11y-reorder-change`. Without a framework, moving the nodes is enough:
+
+```js
+const list = document.querySelector('a11y-reorder');
+const render = (e) => {
+  const ul = list.querySelector('ul');
+  for (const key of e.detail.order) ul.append(ul.querySelector(`[data-reorder-item="${key}"]`));
+};
+for (const type of ['move', 'cancel', 'change']) list.addEventListener(`a11y-reorder-${type}`, render);
+list.addEventListener('a11y-reorder-change', (e) => save(e.detail.order)); // the order to keep
+```
+
+| Name | Kind | Description |
+| --- | --- | --- |
+| `label` | attribute | The list's accessible name (`aria-label`), unless it has `aria-labelledby` or its own `aria-label`. |
+| `order` | property (read-only) | Every item's key, in DOM order. |
+| `a11y-reorder-start` | event | A pick-up or a drag begins. Hold your own updates until it ends, if you like. |
+| `a11y-reorder-move` | event | Each keyboard step while picked up: render `detail.order`. The item stays picked up. |
+| `a11y-reorder-cancel` | event | Escape, or a cancelled drag: render `detail.order`, the original order. |
+| `a11y-reorder-change` | event | The order to keep: a drop, a move button or a drag release. Not fired when nothing moved. |
+
+Every event's `detail` is `{ item, key, from, to, order }`: the item element, its key, its index before the gesture and after this step, and every key in the new order.
+
+<details>
+<summary>CSS variables</summary>
+
+Classes: `.a11y-reorder__list`, `.a11y-reorder__item`, `.a11y-reorder__handle`, `.a11y-reorder__move`, `.a11y-reorder-grabbed` (picked up) and `.a11y-reorder-dragging`. Your handles and buttons keep their own look.
+
+| Variable | Default |
+| --- | --- |
+| `--a11y-reorder-transition-duration` | `0.15s` (none under `prefers-reduced-motion`) |
+| `--a11y-reorder-handle-background-pressed` | `var(--a11y-color-primary, #2563eb)` |
+| `--a11y-reorder-handle-color-pressed` | `var(--a11y-color-surface, #ffffff)` |
+| `--a11y-reorder-color-grabbed` | `var(--a11y-color-primary, #2563eb)` |
+| `--a11y-reorder-grabbed-outline-width` | `2px` |
+| `--a11y-reorder-grabbed-outline-offset` | `2px` |
+| `--a11y-reorder-dragging-background` | `var(--a11y-color-surface, #ffffff)` |
+| `--a11y-reorder-dragging-shadow` | `0 4px 12px rgb(0 0 0 / 0.25)` |
+| `--a11y-reorder-move-opacity-disabled` | `0.4` |
 
 </details>
 
@@ -870,6 +1053,7 @@ A loading placeholder, hidden from assistive tech.
 
 | Variable | Default |
 | --- | --- |
+| `--a11y-skeleton-animation-name` | `a11y-skeleton-pulse` |
 | `--a11y-skeleton-border-radius` | `4px` |
 | `--a11y-skeleton-circle-default-size` | `2.5rem` |
 | `--a11y-skeleton-color-surface` | `#f3f4f6` |
@@ -910,6 +1094,7 @@ Size presets: add `a11y-spinner--sm`, `a11y-spinner--lg` or `a11y-spinner--xl` t
 
 | Variable | Default |
 | --- | --- |
+| `--a11y-spinner-animation-name` | `a11y-spinner-spin` |
 | `--a11y-spinner-border-radius` | `50%` |
 | `--a11y-spinner-color` | `#2563eb` |
 | `--a11y-spinner-duration` | `1s` |
@@ -1024,6 +1209,109 @@ Turns your own tab buttons and panels into the WAI-ARIA Tabs pattern (automatic 
 
 </details>
 
+### `a11y-tree`
+
+Turns your own nested lists into the WAI-ARIA Tree View pattern. Items are the `[data-tree-item]` elements: each holds a `[data-tree-label]` row, an optional `[data-tree-toggle]` chevron, and its children in a `[data-tree-group]` list. Put items directly in the root list or in a group.
+
+```html
+<a11y-tree label="JSON">
+  <ul>
+    <li data-tree-item="$.user" data-tree-expanded>
+      <span data-tree-label><span data-tree-toggle></span>user {2 keys}</span>
+      <ul data-tree-group>
+        <li data-tree-item="$.user.name"><span data-tree-label>name: "Ada"</span></li>
+        <li data-tree-item="$.user.tags" data-tree-parent>
+          <span data-tree-label><span data-tree-toggle></span>tags [5 items]</span>
+        </li>
+      </ul>
+    </li>
+  </ul>
+</a11y-tree>
+```
+
+* Sets `role="tree"` on the list holding the first-level items, `role="treeitem"` on items and `role="group"` on groups.
+* Computes `aria-level`, `aria-setsize` and `aria-posinset` from the nesting.
+* Names each item by its label (`aria-labelledby`, id generated when missing), not by the text of its whole subtree.
+* A parent is an item with children, or one marked `data-tree-parent` whose children aren't rendered yet. Only parents get `aria-expanded`, and a closed parent's group is `hidden`. `data-tree-expanded` makes an item start open.
+* The toggle gets `aria-hidden="true"`, plus `tabindex="-1"` when it's focusable, so it's neither announced nor a Tab stop. Clicking it opens or closes the item.
+* There's one Tab stop (roving `tabindex`):
+  * Up/Down move over the visible items, and Home/End go to the first/last.
+  * Right opens a parent, or goes to its first child when it's open. Left closes it, or goes to its parent. Both are swapped in right-to-left text.
+  * `*` opens every sibling of the focused item.
+  * Typing the start of a label moves to the next match; typing the same letter again cycles through its matches.
+  * Enter, or a click on the label, activates the item.
+* With `selection="single"`, Enter, Space and clicks also select. Only items with a key can be selected.
+* With `selection="multiple"`, the tree gets `aria-multiselectable="true"`, and each item is selected on its own (a parent's selection says nothing about its children). Moving focus never changes the selection:
+  * Space, a click or a Ctrl/Cmd+click on the label adds or removes the item, like a checkbox. So touch and screen reader users, who have no modifier keys, can select several items too. A click also activates the item, as in the other modes.
+  * Shift+Space or a Shift+click adds every visible item from the last one toggled to this one. A Shift+click doesn't activate.
+  * Shift+Up/Down move focus and select both the item left and the one reached.
+  * Ctrl+Shift+Home/End select from the focused item to the first/last visible item, and move focus there.
+  * Ctrl/Cmd+A selects every visible item, instead of the page's text.
+  * Enter activates without changing the selection.
+  * Each toggle is announced ("Apple selected", "Apple deselected"), because VoiceOver doesn't read a focused item's changed `aria-selected`. After a range or select all, the new count is announced ("4 selected").
+  * The selection is kept by key, so items stay selected through re-renders, in closed groups, and when a lazy tree removes and later re-renders them. `data-tree-selected` on an item selects it initially (read once per key, like `data-tree-expanded`).
+* Focus and open state follow each item's key (`data-tree-item="key"`), so they survive re-rendering items with the same keys. When the focused item disappears, or ends up in a closed group, focus goes to its nearest visible ancestor.
+* Works inside an open shadow root. Items inside a nested `<a11y-tree>` belong to it.
+* No interactive content inside items: keys pressed there are left to it, but the tree's keyboard model doesn't reach it.
+
+**Lazy children.** Render a parent's children when it opens. `onToggle` and `a11y-tree-toggle` fire on every open/close, whether from the user or the API:
+
+```js
+tree.onToggle = (item, expanded) => {
+  if (expanded && !item.querySelector('[data-tree-group]')) item.append(renderChildren(item.dataset.treeItem));
+};
+```
+
+Children you add later start closed unless they carry `data-tree-expanded`, so `expandAll()` opens only what's rendered. For "show more" in long lists, add one more item ("Show 100 more") and render the next items from its `onActivate`. Don't use a `<button>` in the group: only treeitems belong there.
+
+| Name | Kind | Default | Description |
+| --- | --- | --- | --- |
+| `label` | attribute | — | The tree's accessible name (`aria-label` on the root list), unless that list has `aria-labelledby`. |
+| `selection` | attribute / property | `none` | `none` (focus and activate only), `single` or `multiple`. |
+| `selected` | attribute / property | — | The selected item's key (`selection="single"`). Switching to `multiple` keeps it selected. |
+| `selectedKeys` | property | `[]` | The selected keys, in tree order (rendered items first, then selected keys not rendered now). Setting it replaces the selection, without an event. With `single`, it's `[selected]` or `[]`. |
+| `data-tree-selected` | item attribute | — | Selects the item initially, with `selection="multiple"`. Read once per key. |
+| `onToggle` | callback | — | `(item: HTMLElement, expanded: boolean) => void`, called after a parent opens or closes, from the user or the API. |
+| `onActivate` | callback | — | `(item: HTMLElement) => void`, called on Enter or a click on the item's label. |
+| `onChange` | callback | — | `(key: string, selected: string[]) => void`, called when the user changes the selection: the item acted on (for a range, the one that ends it), and every selected key. Not called by `selected` or `selectedKeys`. |
+| `a11y-tree-toggle` | event | — | Bubbles, `detail: { item, key, expanded }`. Fires with `onToggle`. |
+| `a11y-tree-activate` | event | — | Bubbles, `detail: { item, key }`. Fires with `onActivate`. |
+| `a11y-tree-change` | event | — | Bubbles, `detail: { item, key, selected }`. Fires with `onChange`. |
+| `expand(item)` / `collapse(item)` | method | — | Opens or closes a parent, given the element or its key. Closing moves focus inside it to it. |
+| `expandAll()` / `collapseAll()` | method | — | Opens or closes every rendered parent. |
+| `reveal(item)` | method | — | Opens the item's ancestors and scrolls it into view. Returns `false` if it isn't in this tree. |
+| `focusItem(item)` | method | — | Reveals the item and moves focus to it. |
+
+<details>
+<summary>CSS variables</summary>
+
+| Variable | Default |
+| --- | --- |
+| `--a11y-tree-chevron-size` | `0.4rem` |
+| `--a11y-tree-chevron-thickness` | `2px` |
+| `--a11y-tree-color-focus` | `#2563eb` |
+| `--a11y-tree-color-selected` | `#2563eb` |
+| `--a11y-tree-color-text` | `#111827` |
+| `--a11y-tree-color-text-selected` | `#111827` |
+| `--a11y-tree-color-toggle` | `#4b5563` |
+| `--a11y-tree-focus-outline-offset` | `-2px` |
+| `--a11y-tree-focus-outline-width` | `2px` |
+| `--a11y-tree-font-size` | `1rem` |
+| `--a11y-tree-gap` | `0.25rem` |
+| `--a11y-tree-indent` | `1.25rem` |
+| `--a11y-tree-line-height` | `1.5` |
+| `--a11y-tree-row-background` | `transparent` |
+| `--a11y-tree-row-background-hover` | `#f3f4f6` |
+| `--a11y-tree-row-background-selected` | `#f3f4f6` |
+| `--a11y-tree-row-border-radius` | `4px` |
+| `--a11y-tree-row-min-height` | `1.75rem` |
+| `--a11y-tree-row-padding` | `0.125rem 0.5rem` |
+| `--a11y-tree-selected-indicator-width` | `3px` |
+| `--a11y-tree-toggle-size` | `1.25rem` |
+| `--a11y-tree-transition-duration` | `0.15s` |
+
+</details>
+
 ### `a11y-textarea`
 
 `<a11y-input>` for a real `<textarea>`: same parts, attributes, properties, validation and states.
@@ -1089,6 +1377,7 @@ No attributes or CSS variables. The class `a11y-visually-hidden` is also usable 
   `close(reason)` also takes a reason, for your own close buttons. `<a11y-floating>` passes `element` but no `reason`.
 * **`dismissAllOverlays()`** closes every open overlay (e.g. on navigation). It's exported from `a11y-elements/core` and from every overlay's `define.js`.
 * **Except `<a11y-floating>`**, which is visible by default and has no `open`: `dismissAllOverlays()` only collapses its expanded panel. See [`a11y-floating`](#a11y-floating).
+* **Live regions under a modal:** while a modal, drawer or emergency dialog is open, its dialog owns (`aria-owns`) the toast, banner and `announce()` regions, so screen readers that ignore what's outside an `aria-modal` dialog still read them. See [Reliability](#reliability).
 * **Body mounting:** every overlay (including the snackbar and notification-banner regions) moves itself to `<body>` when connected, so a `position: fixed` layer isn't clipped by an ancestor. See [Overlays in a framework](#overlays-in-a-framework) below.
 
 #### Overlays in a framework
@@ -1134,6 +1423,7 @@ They also share:
 * Escape, a click on the backdrop, or the × close button close it, unless it's `non-dismissible`. An Escape that something inside already handled (`preventDefault()`, e.g. a combobox closing its list, or a tooltip) doesn't close it.
 * `non-dismissible`, `dialog-label` (and `fullscreen` / `edge`) also apply when changed while it's open.
 * On open, focus moves to `initial-focus` if set, else to a descendant with `autofocus`, else to the first focusable element. That's the × close button when it's dismissible.
+* That focus is given once the dialog is shown, after its open transition. Until then focus is on the dialog itself: VoiceOver misses a focus given while the dialog is just inserted, and then reads nothing in it. If the user moves focus meanwhile, it's left there.
 * The dialog is named after its first heading (`aria-labelledby`), or `dialog-label`.
 
 | Name | Kind | Default | Description |
@@ -1182,7 +1472,7 @@ Items are your own children with `role="menuitem"`. Arrow keys, Home and End mov
 
 ### `a11y-blocking-loader`
 
-A full-screen loading overlay that can't be dismissed. While open, the rest of the page is `inert` and focus moves onto the loader; both are restored on close. Contains an `<a11y-spinner>` (registered automatically).
+A full-screen loading overlay that can't be dismissed. While open, the rest of the page is `inert` and focus moves onto the loader; both are restored on close. Its message is also announced through [`announce()`](#announcements). Contains an `<a11y-spinner>` (registered automatically).
 
 ```html
 <a11y-blocking-loader id="saving" message="Saving your changes…"></a11y-blocking-loader>
@@ -1274,6 +1564,7 @@ The close button uses the modal's `--a11y-modal-close-button-size` and `--a11y-m
 
 | Variable | Default |
 | --- | --- |
+| `--a11y-drawer-animation-name` | `a11y-modal-show` |
 | `--a11y-drawer-color-background` | `#ffffff` |
 | `--a11y-drawer-color-overlay` | `rgba(0, 0, 0, 0.5)` |
 | `--a11y-drawer-color-text` | `#111827` |
@@ -1502,6 +1793,7 @@ modal.open = true;
 
 | Variable | Default |
 | --- | --- |
+| `--a11y-modal-animation-name` | `a11y-modal-show` |
 | `--a11y-modal-border-radius` | `1rem` |
 | `--a11y-modal-close-button-size` | `1.5rem` |
 | `--a11y-modal-color-background` | `#ffffff` |
@@ -1586,6 +1878,8 @@ Colors come from the shared `--a11y-color-*` tokens (see [Shared tokens](#shared
 
 | Variable | Default |
 | --- | --- |
+| `--a11y-notification-banner-animation-name` | `a11y-notification-banner-fade-in` |
+| `--a11y-notification-banner-animation-name-up` | `a11y-notification-banner-fade-in-up` |
 | `--a11y-notification-banner-actions-gap` | `0.75rem` |
 | `--a11y-notification-banner-animation-duration` | `0.3s` |
 | `--a11y-notification-banner-close-font-size` | `1.25rem` |
@@ -1699,6 +1993,8 @@ Colors come from the shared `--a11y-color-*` tokens (see [Shared tokens](#shared
 
 | Variable | Default |
 | --- | --- |
+| `--a11y-snackbar-animation-name` | `a11y-snackbar-fade-in` |
+| `--a11y-snackbar-animation-name-down` | `a11y-snackbar-fade-in-down` |
 | `--a11y-snackbar-animation-duration` | `0.3s` |
 | `--a11y-snackbar-border-radius` | `0.5rem` |
 | `--a11y-snackbar-close-border-width` | `2px` |

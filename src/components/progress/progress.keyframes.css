@@ -1,0 +1,8 @@
+/* <a11y-progress>'s keyframes, apart from progress.css so a host that can't have
+   global @keyframes names (a scoped widget) can leave them out, define its own
+   and point the --a11y-progress-animation-name* variables at them. */
+
+@keyframes a11y-progress-indeterminate {
+  0%   { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}

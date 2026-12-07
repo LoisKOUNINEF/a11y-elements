@@ -1,3 +1,6 @@
+import { LIVE_ANNOUNCER_CLASS, onLiveRegionCreated } from './announce.js';
+import { syncIdRef } from './dom-sync.js';
+import { nextId } from './ids.js';
 import { doc, prop } from './safe-dom.js';
 
 /**
@@ -48,6 +51,9 @@ interface SharedState {
   inertLayers: InertLayer[];
   /** Elements whose `inert` attribute this library set — the only ones it ever removes it from. */
   inertedByLib: Set<Element>;
+  /** The top modal dialog that owns the live regions (`aria-owns`), and the region ids it was given. */
+  liveOwner: Element | null;
+  liveOwned: string[];
 }
 
 interface InertLayer {
@@ -70,11 +76,15 @@ const state: SharedState = (store[STATE_KEY] ??= {
   portalOrigins: new Map(),
   inertLayers: [],
   inertedByLib: new Set(),
+  liveOwner: null,
+  liveOwned: [],
 });
 // A state object created by an older bundle on the same page predates these fields.
 state.portalOrigins ??= new Map();
 state.inertLayers ??= [];
 state.inertedByLib ??= new Set();
+state.liveOwner ??= null;
+state.liveOwned ??= [];
 
 /**
  * Tracks every currently-open overlay instance so a consumer's own SPA
@@ -246,6 +256,8 @@ function syncInert(): void {
   if (top) {
     for (const child of Array.from(doc.body.children)) {
       if (child === top.keep || child.contains(top.keep) || top.exempt?.(child)) continue;
+      // announce()'s regions: nothing to reach in them, and inert would silence them.
+      if (child.classList.contains(LIVE_ANNOUNCER_CLASS)) continue;
       wanted.add(child);
     }
   }
@@ -257,7 +269,54 @@ function syncInert(): void {
     el.setAttribute('inert', '');
     state.inertedByLib.add(el);
   }
+  syncLiveOwnership();
 }
+
+/** The top layer's modal dialog (`aria-modal="true"`): its `keep`, or the first one inside it. */
+function modalDialogOf(layer: InertLayer | undefined): Element | null {
+  if (!layer) return null;
+  if (layer.keep.matches('[aria-modal="true"]')) return layer.keep;
+  return layer.keep.querySelector('[aria-modal="true"]');
+}
+
+/**
+ * Lets the top modal dialog own (`aria-owns`) the live regions at the end of
+ * `<body>`: announce()'s regions always, and the toast/banner regions while
+ * that layer keeps them usable. Some screen readers (VoiceOver, reportedly)
+ * ignore everything outside an `aria-modal` dialog, live regions included:
+ * owned, they count as inside it. Only the accessibility tree changes, not
+ * the Tab order. Ids the consumer put in `aria-owns` stay. Runs when the
+ * layers change and when a region is created while one is open.
+ */
+export function syncLiveOwnership(): void {
+  if (typeof document === 'undefined' || !doc.body) return;
+  const top = state.inertLayers[state.inertLayers.length - 1];
+  const owner = modalDialogOf(top);
+  const ids: string[] = [];
+  if (owner) {
+    for (const child of Array.from(doc.body.children)) {
+      const owned =
+        child.classList.contains(LIVE_ANNOUNCER_CLASS) ||
+        (child.classList.contains(PASSIVE_REGION_CLASS) && !!top?.exempt?.(child));
+      if (!owned) continue;
+      if (!child.id) child.id = nextId('a11y-live');
+      ids.push(child.id);
+    }
+  }
+  const previous = state.liveOwner;
+  if (previous && (previous !== owner || !previous.isConnected)) {
+    for (const id of state.liveOwned) syncIdRef(previous, 'aria-owns', id, false);
+    state.liveOwned = [];
+  }
+  if (owner) {
+    for (const id of state.liveOwned) if (!ids.includes(id)) syncIdRef(owner, 'aria-owns', id, false);
+    for (const id of ids) syncIdRef(owner, 'aria-owns', id, true);
+  }
+  state.liveOwner = owner;
+  state.liveOwned = ids;
+}
+
+onLiveRegionCreated(syncLiveOwnership);
 
 /**
  * While the topmost modal layer keeps passive regions (snackbar,

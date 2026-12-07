@@ -13,6 +13,9 @@ function mount(): HTMLElement & { open: boolean } {
   return el;
 }
 
+/** Focus moves into a modal once it's shown: the frame after it opens (no transition under jsdom). */
+const shown = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+
 describe('a11y-drawer', () => {
   it('defaults to the right edge', () => {
     const el = mount();
@@ -34,10 +37,11 @@ describe('a11y-drawer', () => {
     expect(document.querySelector('.a11y-drawer-wrapper')!.classList.contains('a11y-drawer-wrapper--right')).toBe(true);
   });
 
-  it('always activates a focus trap, same as modal', () => {
+  it('always activates a focus trap, same as modal', async () => {
     const el = mount();
     el.innerHTML = '<h2>Filters</h2><button>Apply</button>';
     el.open = true;
+    await shown();
     expect(document.activeElement).toBe(el.querySelector('button'));
   });
 

@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>a11y-elements: screen reader checks</title>
+    <link rel="stylesheet" href="/dist/a11y.css">
+    <script type="module" src="/dist/browser/all.js"></script>
+    <style>
+      body { font: 16px/1.5 system-ui, sans-serif; max-width: 52rem; margin: 2rem auto; padding: 0 1rem; }
+      ol > li { margin-block: 1.25rem; }
+      .expect { display: block; color: #4b5563; }
+      table { border-collapse: collapse; width: 100%; }
+      th, td { border: 1px solid #d1d5db; padding: 0.4rem 0.6rem; text-align: start; }
+      code { font-size: 0.9em; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Screen reader checks for live regions</h1>
+      <p>
+        Playwright can't hear a screen reader, so these are checked by hand. Run <code>npm run build</code>, then
+        <code>node e2e/server.mjs</code>, and open <code>http://localhost:4173/e2e/screen-readers.html</code> with the
+        screen reader running. Activate each button and compare what you hear with "Expected". Tick the table at the end.
+      </p>
+
+      <h2>Scenarios</h2>
+      <ol>
+        <li>
+          <button type="button" data-run="polite">Polite announcement</button>
+          <span class="expect">Expected: "Copied to the clipboard", read once, without moving focus.</span>
+        </li>
+        <li>
+          <button type="button" data-run="repeat">Same message, twice</button>
+          <span class="expect">Activate it twice, quickly. Expected: "Saved" read each time.</span>
+        </li>
+        <li>
+          <button type="button" data-run="joined">Two messages at once</button>
+          <span class="expect">Expected: "3 files added. 1 file rejected.", both parts, in one announcement.</span>
+        </li>
+        <li>
+          <button type="button" data-run="assertive">Assertive announcement</button>
+          <span class="expect">Expected: "Connection lost" read at once, interrupting whatever is being read.</span>
+        </li>
+        <li>
+          <button type="button" data-run="modal">Open a modal, then announce</button>
+          <span class="expect">Expected: the dialog and its × button ("Close, button, A dialog, web dialog" or similar), then, 1.5 s later, "Announced while the dialog is open". Close it with Escape.</span>
+        </li>
+        <li>
+          <button type="button" data-run="modal-toast">Open a modal, then show a toast</button>
+          <span class="expect">Expected: the dialog, then "Toast over the dialog" (a toast, 1.5 s later).</span>
+        </li>
+        <li>
+          <button type="button" data-run="loader">Blocking loader, then announce</button>
+          <span class="expect">Expected: "Saving…", then "Announced under the loader". The loader closes after 4 s.</span>
+        </li>
+        <li>
+          <button type="button" data-run="dialog-region">Live region inside a dialog</button>
+          <span class="expect">Expected: the dialog, then "2 matches" from the dialog's own status line, 1.5 s later. The text doesn't flicker.</span>
+        </li>
+        <li>
+          <button type="button" data-run="region-repeat">Live region on the page, same text twice</button>
+          <span class="expect">Activate it twice, quickly. Expected: "4 matches" read each time, without flicker. Status: <a11y-live-region id="page-region"></a11y-live-region></span>
+        </li>
+      </ol>
+
+      <h2>Reorder</h2>
+      <a11y-reorder id="reorder" label="Shopping list">
+        <ul>
+          <li data-reorder-item="milk"><button type="button" data-reorder-handle>⋮⋮</button> <span data-reorder-label>Milk</span>
+            <button type="button" data-reorder-move="up">↑</button> <button type="button" data-reorder-move="down">↓</button></li>
+          <li data-reorder-item="eggs"><button type="button" data-reorder-handle>⋮⋮</button> <span data-reorder-label>Eggs</span>
+            <button type="button" data-reorder-move="up">↑</button> <button type="button" data-reorder-move="down">↓</button></li>
+          <li data-reorder-item="bread"><button type="button" data-reorder-handle>⋮⋮</button> <span data-reorder-label>Bread</span>
+            <button type="button" data-reorder-move="up">↑</button> <button type="button" data-reorder-move="down">↓</button></li>
+        </ul>
+      </a11y-reorder>
+      <ol start="10">
+        <li>Move to Milk's handle. <span class="expect">Expected: "Reorder Milk, toggle button", then the instructions ("Press Space to pick up…").</span></li>
+        <li>Activate it (VO+Space, or a double-tap on iOS). <span class="expect">Expected: "Milk picked up. Position 1 of 3." and the button now pressed.</span></li>
+        <li>Press ↓ twice (on macOS, with QuickNav off), then activate the handle again. <span class="expect">Expected: "Moved to position 2 of 3.", "Moved to position 3 of 3.", then "Milk dropped at position 3 of 3." Focus stays on Milk's handle.</span></li>
+        <li>Pick an item up, press ↓, then Escape. <span class="expect">Expected: "Reorder cancelled. … back at position … of 3." and the list back in its order.</span></li>
+        <li>Activate "Move Eggs down" until Eggs is last. <span class="expect">Expected: "Eggs moved to position … of 3." each time. At the bottom, focus moves to "Move Eggs up", and "Move Eggs down" reads as dimmed or unavailable.</span></li>
+        <li>On iOS: drag a handle with a finger. <span class="expect">Expected: the item follows, the others slide aside, and "… moved to position … of 3." on release.</span></li>
+      </ol>
+
+      <h2>Tree with several selected items</h2>
+      <a11y-tree id="multi-tree" label="Groceries" selection="multiple">
+        <ul>
+          <li data-tree-item="fruits" data-tree-expanded><span data-tree-label><span data-tree-toggle></span> Fruits</span>
+            <ul data-tree-group>
+              <li data-tree-item="apple"><span data-tree-label>Apple</span></li>
+              <li data-tree-item="banana"><span data-tree-label>Banana</span></li>
+              <li data-tree-item="cherry"><span data-tree-label>Cherry</span></li>
+            </ul>
+          </li>
+          <li data-tree-item="bread"><span data-tree-label>Bread</span></li>
+        </ul>
+      </a11y-tree>
+      <p>Selected: <span id="multi-tree-keys">none</span></p>
+      <ol start="16">
+        <li>Move into the tree (Tab, or VO+arrows onto "Fruits"). <span class="expect">Expected: "Groceries", "multi-select" or "multiselectable" (wording varies), and "Fruits, not selected" (or no selection word yet), level 1, 1 of 2, expanded.</span></li>
+        <li>Go to Apple and press Space (or VO+Space, or a double-tap on iOS). <span class="expect">Expected: "Apple selected", without moving. Press Space again: "Apple deselected".</span></li>
+        <li>Select Apple, move to Cherry with ↓ (on macOS, with QuickNav off), then press Shift+Space. <span class="expect">Expected: "3 selected", and Apple, Banana and Cherry selected.</span></li>
+        <li>Press Cmd+A (Ctrl+A on Windows). <span class="expect">Expected: "5 selected", and the page's text isn't highlighted.</span></li>
+        <li>Press ↑ and ↓ to move between selected items. <span class="expect">Expected: each item read as "selected"; moving doesn't change the selection.</span></li>
+      </ol>
+
+      <h2>Results</h2>
+      <table>
+        <thead>
+          <tr><th scope="col">Screen reader + browser</th><th scope="col">Scenarios that passed</th><th scope="col">Notes</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">VoiceOver + Safari (macOS)</th><td></td><td></td></tr>
+          <tr><th scope="row">VoiceOver + Safari (iOS)</th><td></td><td></td></tr>
+          <tr><th scope="row">NVDA + Chrome</th><td></td><td></td></tr>
+          <tr><th scope="row">NVDA + Firefox</th><td></td><td></td></tr>
+          <tr><th scope="row">JAWS + Chrome</th><td></td><td></td></tr>
+          <tr><th scope="row">TalkBack + Chrome (Android)</th><td></td><td></td></tr>
+        </tbody>
+      </table>
+      <p>Scenarios 5, 6 and 7 are the ones most likely to differ, and so are 2 and 9 with VoiceOver. For the reorder list, 11, 12 and 14 matter most; for the tree, 17 and 20.</p>
+    </main>
+
+    <a11y-modal id="modal"><h2>A dialog</h2><p>Press Escape to close it.</p><button type="button">OK</button></a11y-modal>
+    <a11y-modal id="region-modal">
+      <h2>Search</h2>
+      <p>Status: <a11y-live-region id="dialog-region"></a11y-live-region></p>
+      <button type="button">OK</button>
+    </a11y-modal>
+    <a11y-blocking-loader id="loader" message="Saving…"></a11y-blocking-loader>
+
+    <script type="module">
+      const lib = await import('/dist/browser/all.js');
+      const later = (ms, fn) => setTimeout(fn, ms);
+      const $ = (id) => document.getElementById(id);
+      const scenarios = {
+        polite: () => lib.announce('Copied to the clipboard'),
+        repeat: () => lib.announce('Saved'),
+        joined: () => {
+          lib.announce('3 files added');
+          lib.announce('1 file rejected.');
+        },
+        assertive: () => lib.announce('Connection lost', { politeness: 'assertive' }),
+        modal: () => {
+          $('modal').open = true;
+          later(1500, () => lib.announce('Announced while the dialog is open'));
+        },
+        'modal-toast': () => {
+          $('modal').open = true;
+          later(1500, () => lib.notify('Toast over the dialog'));
+        },
+        loader: () => {
+          $('loader').open = true;
+          later(1500, () => lib.announce('Announced under the loader'));
+          later(4000, () => ($('loader').open = false));
+        },
+        'dialog-region': () => {
+          $('region-modal').open = true;
+          later(1500, () => $('dialog-region').announce('2 matches'));
+        },
+        'region-repeat': () => $('page-region').announce('4 matches'),
+      };
+
+      // The reorder list renders each new order by moving its nodes (see the README's plain-HTML listener).
+      const reorder = $('reorder');
+      for (const type of ['move', 'cancel', 'change']) {
+        reorder.addEventListener(`a11y-reorder-${type}`, (event) => {
+          const list = reorder.querySelector('ul');
+          for (const key of event.detail.order) list.append(list.querySelector(`[data-reorder-item="${key}"]`));
+        });
+      }
+
+      const multiTree = $('multi-tree');
+      multiTree.addEventListener('a11y-tree-change', (event) => {
+        $('multi-tree-keys').textContent = event.detail.selected.join(', ') || 'none';
+      });
+
+      document.addEventListener('click', (event) => {
+        const name = event.target.closest?.('[data-run]')?.dataset.run;
+        if (name) scenarios[name]();
+      });
+    </script>
+  </body>
+</html>

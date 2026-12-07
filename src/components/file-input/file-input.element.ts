@@ -1,4 +1,5 @@
 import { A11yFieldElement } from '../../core/a11y-field-element.js';
+import { setLiveText } from '../../core/announce.js';
 import { syncAttr, syncText } from '../../core/dom-sync.js';
 import type { FieldControl } from '../../core/field.js';
 import { nextId } from '../../core/ids.js';
@@ -94,7 +95,8 @@ export class FileInputElement extends A11yFieldElement<File[]> {
     this._renderList();
     this._renderRejected([]);
     const status = this._generated('status');
-    if (status) syncText(status, '');
+    // Also drops a pending announcement: it would describe the files just replaced.
+    if (status) setLiveText(status, '');
   }
 
   protected override readValue(): File[] {
@@ -407,7 +409,8 @@ export class FileInputElement extends A11yFieldElement<File[]> {
 
   private _announce(messages: string[]): void {
     const status = this._generated('status');
-    if (status && messages.length) status.textContent = messages.join('. ');
+    // Emptied first, so the same message twice (the same file rejected again) is read again.
+    if (status && messages.length) setLiveText(status, messages.join('. '));
   }
 
   private _setDragover(on: boolean): void {

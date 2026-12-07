@@ -1,5 +1,5 @@
 import { A11yElement } from '../../core/a11y-element.js';
-import { forgetPortalOrigin, recordPortalOrigin } from '../../core/overlay-registry.js';
+import { forgetPortalOrigin, recordPortalOrigin, syncLiveOwnership } from '../../core/overlay-registry.js';
 import type { Content } from '../../core/dom.js';
 import { doc } from '../../core/safe-dom.js';
 
@@ -57,6 +57,8 @@ export abstract class A11yPassiveOverlayElement<TItem extends PassiveOverlayItem
     this.setAttribute('aria-atomic', 'false');
     this.setAttribute('aria-relevant', 'additions removals');
     this.classList.add('a11y-passive-overlay-region');
+    // Created while a modal is open: its dialog owns this region too (aria-owns).
+    syncLiveOwnership();
   }
 
   override disconnectedCallback(): void {
@@ -65,7 +67,9 @@ export abstract class A11yPassiveOverlayElement<TItem extends PassiveOverlayItem
     // A move (including our own portal to <body> above) disconnects and
     // reconnects synchronously; only tear down if we're still out afterwards.
     queueMicrotask(() => {
-      if (!this.isConnected) this._onRemoved();
+      if (this.isConnected) return;
+      this._onRemoved();
+      syncLiveOwnership();
     });
   }
 

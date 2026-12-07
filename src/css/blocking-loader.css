@@ -1,0 +1,6 @@
+/* Everything <a11y-blocking-loader> needs, on its own: a11y-elements/css/blocking-loader.css.
+   The shared tokens are apart, in tokens.css (optional: every value has a fallback). */
+@import url('../components/spinner/spinner.keyframes.css');
+@import url('../components/spinner/spinner.css');
+@import url('../overlays/core/overlay-runtime.css');
+@import url('../overlays/blocking-loader/blocking-loader.css');

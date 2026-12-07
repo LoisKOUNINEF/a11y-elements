@@ -16,6 +16,9 @@ function mount(innerHtml = '<h2>Title</h2><p>Body</p>'): TestModal {
   return el;
 }
 
+/** Focus moves into a modal once it's shown: the frame after it opens (no transition under jsdom). */
+const shown = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+
 describe('A11yModalOverlayElement', () => {
   it('closes on Escape after a click inside moved focus to <body>', () => {
     const el = mount();
@@ -120,10 +123,32 @@ describe('A11yModalOverlayElement', () => {
     expect(el.open).toBe(true);
   });
 
-  it('activates a focus trap on open (first focusable content element receives focus)', () => {
+  it('activates a focus trap on open (first focusable content element receives focus once shown)', async () => {
     const el = mount('<h2>Title</h2><button>OK</button>');
     el.open = true;
+    // The dialog itself until then: VoiceOver misses a focus given while the dialog is just inserted.
+    expect(document.activeElement).toBe(document.querySelector('.a11y-modal-wrapper'));
+    await shown();
     expect(document.activeElement).toBe(el.querySelector('button'));
+  });
+
+  it('leaves focus where the user moved it before the dialog was shown', async () => {
+    const el = mount('<h2>Title</h2><button>OK</button><input id="field">');
+    el.open = true;
+    (el.querySelector('#field') as HTMLElement).focus();
+    await shown();
+    expect(document.activeElement?.id).toBe('field');
+  });
+
+  it("doesn't move focus into a dialog closed before it was shown", async () => {
+    const trigger = document.createElement('button');
+    document.body.append(trigger);
+    trigger.focus();
+    const el = mount('<h2>Title</h2><button>OK</button>');
+    el.open = true;
+    el.open = false;
+    await shown();
+    expect(document.activeElement).toBe(trigger);
   });
 
   it('falls back to focusing the wrapper when non-dismissible with zero content (no close button, nothing focusable)', () => {

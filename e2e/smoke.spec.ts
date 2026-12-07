@@ -243,7 +243,7 @@ test.describe('stacked modal layers', () => {
     await open(page, 'b');
     await expect(page.getByRole('dialog', { name: 'B' })).toBeVisible();
     expect(await page.evaluate(() => !!document.getElementById('in-b')!.closest('[inert]'))).toBe(false);
-    expect(await focusInside(page, '#b')).toBe(true);
+    await expect.poll(() => focusInside(page, '#b')).toBe(true); // once B is shown (the dialog itself until then)
     // Inert content can't take focus (WebKit doesn't focus clicked buttons, so focus it directly).
     expect(await page.evaluate(() => (document.getElementById('in-b')!.focus(), document.activeElement?.id))).toBe('in-b');
   });
@@ -265,7 +265,7 @@ test.describe('stacked modal layers', () => {
     await open(page, 'a', false);
     await expect(page.getByRole('dialog', { name: 'A' })).toBeHidden();
     await expect(page.locator('main')).toHaveAttribute('inert', '');
-    expect(await focusInside(page, '#b')).toBe(true);
+    await expect.poll(() => focusInside(page, '#b')).toBe(true); // once B is shown (the dialog itself until then)
 
     await open(page, 'b', false);
     await expect(page.locator('main')).not.toHaveAttribute('inert', '');
@@ -525,5 +525,268 @@ test.describe('tooltip when focus returns from a modal', () => {
     await expect(page.locator('#open')).toBeFocused();
     await page.waitForTimeout(300);
     await expect(page.getByRole('tooltip')).toBeHidden();
+  });
+});
+
+test.describe('tree', () => {
+  const TREE = `<a11y-tree label="Food"><ul>
+    <li data-tree-item="fruits" data-tree-expanded><span data-tree-label><span data-tree-toggle></span>Fruits</span>
+      <ul data-tree-group>
+        <li data-tree-item="apple"><span data-tree-label>Apple</span></li>
+        <li data-tree-item="cherry"><span data-tree-label>Cherry</span></li>
+      </ul></li>
+    <li data-tree-item="grains" data-tree-parent><span data-tree-label><span data-tree-toggle></span>Grains</span></li>
+  </ul></a11y-tree>`;
+
+  /** The focused item's key, looking through shadow roots. */
+  const focusedKey = (page: Page) =>
+    page.evaluate(() => {
+      let active = document.activeElement;
+      while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+      return active?.getAttribute('data-tree-item') ?? null;
+    });
+
+  test('one Tab stop, arrows, typeahead and a lazy parent with real keys', async ({ page }) => {
+    // Text inputs: Safari's Tab skips buttons by default.
+    await setUp(page, `<input id="before" aria-label="Before">${TREE}<input id="after" aria-label="After">`);
+    await page.evaluate(() => {
+      document.querySelector('a11y-tree')!.onToggle = (item, expanded) => {
+        if (expanded && !item.querySelector('[data-tree-group]')) {
+          item.insertAdjacentHTML('beforeend', '<ul data-tree-group><li data-tree-item="rice"><span data-tree-label>Rice</span></li></ul>');
+        }
+      };
+    });
+    await page.locator('#before').focus();
+    await page.keyboard.press('Tab');
+    expect(await focusedKey(page)).toBe('fruits');
+    await page.keyboard.press('ArrowDown');
+    expect(await focusedKey(page)).toBe('apple');
+    await page.keyboard.press('c');
+    expect(await focusedKey(page)).toBe('cherry');
+    await page.keyboard.press('End');
+    await page.keyboard.press('ArrowRight');
+    await expect(page.locator('[data-tree-item="grains"]')).toHaveAttribute('aria-expanded', 'true');
+    await page.keyboard.press('ArrowRight');
+    expect(await focusedKey(page)).toBe('rice');
+    await page.keyboard.press('Tab');
+    expect(await page.evaluate(() => document.activeElement?.id)).toBe('after');
+    await page.keyboard.press('Shift+Tab');
+    expect(await focusedKey(page)).toBe('rice');
+  });
+
+  test('a click on the toggle closes the parent and keeps focus on the item', async ({ page }) => {
+    await setUp(page, TREE);
+    await page.locator('[data-tree-item="fruits"] > [data-tree-label] > [data-tree-toggle]').click();
+    await expect(page.locator('[data-tree-item="fruits"]')).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.locator('[data-tree-item="apple"]')).toBeHidden();
+    expect(await focusedKey(page)).toBe('fruits');
+  });
+
+  test('Right and Left swap in right-to-left text', async ({ page }) => {
+    await setUp(page, `<div dir="rtl">${TREE}</div>`);
+    await page.locator('[data-tree-item="fruits"]').focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(page.locator('[data-tree-item="fruits"]')).toHaveAttribute('aria-expanded', 'false');
+    await page.keyboard.press('ArrowLeft');
+    await expect(page.locator('[data-tree-item="fruits"]')).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  test('works inside an open shadow root: Tab, arrows, typeahead, removal', async ({ page }) => {
+    await setUp(page, '<input id="before" aria-label="Before"><div id="host"></div>');
+    await page.evaluate((markup) => {
+      document.querySelector('#host')!.attachShadow({ mode: 'open' }).innerHTML = markup;
+    }, TREE);
+    await page.locator('#before').focus();
+    await page.keyboard.press('Tab');
+    expect(await focusedKey(page)).toBe('fruits');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('c');
+    expect(await focusedKey(page)).toBe('cherry');
+    await page.evaluate(() => document.querySelector('#host')!.shadowRoot!.querySelector('[data-tree-item="cherry"]')!.remove());
+    await expect.poll(() => focusedKey(page)).toBe('fruits');
+  });
+
+  test('selection="multiple": clicks and Space toggle, Shift ranges, Ctrl/Cmd+A, with real input', async ({ page }) => {
+    await setUp(page, `<p>Page text</p>${TREE.replace('<a11y-tree label="Food">', '<a11y-tree label="Food" selection="multiple">')}`);
+    const selected = () => page.locator('a11y-tree').evaluate((el) => (el as HTMLElement & { selectedKeys: string[] }).selectedKeys);
+    await expect(page.locator('a11y-tree > ul')).toHaveAttribute('aria-multiselectable', 'true');
+
+    await page.getByText('Apple').click();
+    expect(await selected()).toEqual(['apple']);
+    await page.keyboard.press('Space');
+    expect(await selected()).toEqual([]);
+    await page.keyboard.press('Space'); // the anchor
+    await page.keyboard.press('Shift+ArrowDown');
+    expect(await focusedKey(page)).toBe('cherry');
+    expect(await selected()).toEqual(['apple', 'cherry']);
+    await page.keyboard.press('ArrowUp'); // focus only
+    expect(await selected()).toEqual(['apple', 'cherry']);
+
+    await page.getByText('Apple').click(); // off: the anchor is apple
+    await page.getByText('Grains').click({ modifiers: ['Shift'] });
+    expect(await selected()).toEqual(['apple', 'cherry', 'grains']);
+
+    await page.keyboard.press('ControlOrMeta+a');
+    expect(await selected()).toEqual(['fruits', 'apple', 'cherry', 'grains']);
+    expect(await page.evaluate(() => String(getSelection()))).toBe(''); // not the page's select-all
+    await expect(page.locator('.a11y-live-announcer[role="status"]')).toHaveText(/4 selected\s*$/); // ends with the new count (the range's, sent within 100 ms, is joined before it)
+  });
+});
+
+test.describe('announce', () => {
+  test('still announces while a modal is open: its region is never inert', async ({ page }) => {
+    await setUp(page, '<main><p>Page</p></main><a11y-modal open><h2>Dialog</h2><button>OK</button></a11y-modal>');
+    await expect(page.locator('main')).toHaveAttribute('inert', '');
+    await page.evaluate(async () => {
+      const m = await import('/dist/browser/all.js' as string);
+      m.announce('Saved');
+      m.announce('Saved again');
+    });
+    const region = page.locator('.a11y-live-announcer[role="status"]');
+    await expect(region).toHaveText('Saved. Saved again');
+    expect(await region.evaluate((el) => el.closest('[inert]') === null && el.getBoundingClientRect().width <= 1)).toBe(true);
+  });
+
+  test('<a11y-live-region> announce() makes a repeat differ, without emptying it first', async ({ page }) => {
+    await setUp(page, '<a11y-live-region>4 matches</a11y-live-region>');
+    const region = page.locator('a11y-live-region');
+    await expect(region).toHaveAttribute('role', 'status');
+    const sequence = await region.evaluate(async (el: HTMLElement & { announce(t: string): void }) => {
+      el.announce('4 matches');
+      const first = el.textContent;
+      await new Promise((r) => setTimeout(r, 150));
+      return [first, el.textContent];
+    });
+    expect(sequence).toEqual(['4 matches', '4 matches\u00A0']); // no flicker; a trailing non-breaking space so VoiceOver reads it again
+  });
+});
+
+test.describe('modal focus', () => {
+  test('focus is on the dialog until it is shown, then on its first control', async ({ page }) => {
+    await setUp(page, '<main><button id="trigger">Open</button></main><a11y-modal id="m"><h2>Title</h2><button id="ok">OK</button></a11y-modal>');
+    await page.locator('#trigger').focus();
+    const atOpen = await page.evaluate(() => {
+      (document.getElementById('m') as HTMLElement & { open: boolean }).open = true;
+      return document.activeElement?.getAttribute('role');
+    });
+    expect(atOpen).toBe('dialog');
+    await expect(page.locator('.a11y-modal-close-button')).toBeFocused();
+  });
+});
+
+test('the manual screen-reader page runs its scenarios', async ({ page }) => {
+  await page.goto('/e2e/screen-readers.html');
+  await page.waitForFunction(() => !!customElements.get('a11y-modal'));
+  await page.getByRole('button', { name: 'Polite announcement' }).click();
+  await expect(page.locator('.a11y-live-announcer[role="status"]')).toHaveText('Copied to the clipboard');
+  await page.getByRole('button', { name: 'Live region on the page, same text twice' }).click();
+  await expect(page.locator('#page-region')).toHaveText('4 matches');
+});
+
+test.describe('a11y-reorder', () => {
+  /** A 4-item list whose listener re-renders `order` (rows replaced), logging every event. */
+  async function setUpReorder(page: Page): Promise<void> {
+    await setUp(page, '');
+    await page.evaluate(async () => {
+      await import('/dist/browser/components/reorder/define.js' as string);
+      const row = (k: string) =>
+        `<li data-reorder-item="${k}" style="height:40px;list-style:none"><button data-reorder-handle style="touch-action:none">⋮⋮</button>` +
+        ` <span data-reorder-label>${k}</span> <button data-reorder-move="up">↑</button><button data-reorder-move="down">↓</button></li>`;
+      document.body.innerHTML = `<input id="before"><a11y-reorder label="List"><ul style="padding:0;margin:0">${['a', 'b', 'c', 'd'].map(row).join('')}</ul></a11y-reorder><input id="after">`;
+      const el = document.querySelector('a11y-reorder')!;
+      const log: string[] = ((window as unknown as { reorderLog: string[] }).reorderLog = []);
+      for (const type of ['start', 'move', 'cancel', 'change']) {
+        el.addEventListener(`a11y-reorder-${type}`, (e) => {
+          const { order } = (e as CustomEvent).detail;
+          log.push(`${type} ${order.join('')}`);
+          if (type !== 'start') el.querySelector('ul')!.innerHTML = order.map(row).join('');
+        });
+      }
+    });
+  }
+
+  const log = (page: Page) => page.evaluate(() => (window as unknown as { reorderLog: string[] }).reorderLog);
+  const order = (page: Page) => page.evaluate(() => (document.querySelector('a11y-reorder') as HTMLElement & { order: string[] }).order);
+  const handle = (page: Page, key: string) => page.locator(`[data-reorder-item="${key}"] [data-reorder-handle]`);
+
+  /** Presses the handle and moves the mouse by `dy` in small steps, without releasing. */
+  async function dragBy(page: Page, key: string, dy: number): Promise<void> {
+    const box = (await handle(page, key).boundingBox())!;
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y + dy, { steps: 8 });
+  }
+
+  test('a mouse drag past two items moves it there, leaving nothing behind', async ({ page }) => {
+    await setUpReorder(page);
+    await dragBy(page, 'a', 100); // rows are 40px: well past c's middle (+90), short of d's (+130)
+    await expect(page.locator('.a11y-reorder-dragging')).toHaveCount(1);
+    await page.mouse.up();
+    expect(await log(page)).toEqual(['start abcd', 'change bcad']);
+    expect(await order(page)).toEqual(['b', 'c', 'a', 'd']);
+    await expect(page.locator('.a11y-reorder-dragging')).toHaveCount(0);
+    await expect(page.locator('[aria-pressed="true"]')).toHaveCount(0); // the release's click isn't a pick-up
+    expect(await page.evaluate(() => [...document.querySelectorAll('li')].every((li) => !li.style.transform))).toBe(true);
+  });
+
+  test('Escape mid-drag cancels it', async ({ page }) => {
+    await setUpReorder(page);
+    await dragBy(page, 'b', 60);
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+    expect(await log(page)).toEqual(['start abcd', 'cancel abcd']);
+    expect(await order(page)).toEqual(['a', 'b', 'c', 'd']);
+    expect(await page.evaluate(() => [...document.querySelectorAll('li')].every((li) => !li.style.transform))).toBe(true);
+  });
+
+  test('keyboard: Space picks up, arrows move, Space drops, with focus kept on the re-rendered handle', async ({ page }) => {
+    await setUpReorder(page);
+    await handle(page, 'a').focus();
+    await page.keyboard.press('Space');
+    await expect(handle(page, 'a')).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    await expect(handle(page, 'a')).toBeFocused();
+    await page.keyboard.press('Space');
+    expect(await log(page)).toEqual(['start abcd', 'move bacd', 'move bcad', 'change bcad']);
+    await expect(handle(page, 'a')).toBeFocused();
+    await expect(handle(page, 'a')).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.locator('.a11y-live-announcer[role="status"]')).toContainText('a dropped at position 3 of 4.');
+  });
+
+  test('keyboard: Escape cancels, Tab away drops', async ({ page }) => {
+    await setUpReorder(page);
+    await handle(page, 'b').focus();
+    await page.keyboard.press('Space');
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('Escape');
+    expect(await order(page)).toEqual(['a', 'b', 'c', 'd']);
+    await page.keyboard.press('Space');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Tab');
+    expect(await log(page)).toEqual(['start abcd', 'move bacd', 'cancel abcd', 'start abcd', 'move acbd', 'change acbd']);
+    await expect(page.locator('[aria-pressed="true"]')).toHaveCount(0);
+  });
+
+  test('move buttons move an item to the top, then hand focus to its other button', async ({ page }) => {
+    await setUpReorder(page);
+    const up = () => page.locator('[data-reorder-item="c"] [data-reorder-move="up"]');
+    await up().click();
+    await up().click();
+    expect(await order(page)).toEqual(['c', 'a', 'b', 'd']);
+    await expect(up()).toHaveAttribute('aria-disabled', 'true');
+    await expect(page.locator('[data-reorder-item="c"] [data-reorder-move="down"]')).toBeFocused();
+    await up().click({ force: true }); // at the top: ignored (Playwright counts aria-disabled as disabled)
+    expect(await log(page)).toEqual(['change acbd', 'change cabd']);
+  });
+
+  test('a press that moves less than the threshold is a click: it picks the item up', async ({ page }) => {
+    await setUpReorder(page);
+    await dragBy(page, 'c', 2);
+    await page.mouse.up();
+    await expect(handle(page, 'c')).toHaveAttribute('aria-pressed', 'true');
+    expect(await log(page)).toEqual(['start abcd']);
   });
 });

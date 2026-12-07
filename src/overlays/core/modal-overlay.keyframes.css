@@ -1,0 +1,13 @@
+/* Shared keyframes for the modal-family backdrop fade-in, used by modal's and
+   drawer's backdrops (through --a11y-modal-animation-name and
+   --a11y-drawer-animation-name). Apart from modal.css so a host that can't have
+   global @keyframes names can leave them out and supply its own. */
+@keyframes a11y-modal-show {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes a11y-modal-hide {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}

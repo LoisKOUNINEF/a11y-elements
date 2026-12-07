@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import './define.js';
 import { resetStrings, setStrings } from '../../core/strings.js';
 
@@ -12,6 +12,20 @@ function mount(): HTMLElement & { open: boolean } {
 }
 
 describe('a11y-blocking-loader', () => {
+  it("also announces its message through announce()'s assertive region (VoiceOver skips an alert shown with its text)", () => {
+    vi.useFakeTimers();
+    try {
+      const el = mount();
+      el.setAttribute('message', 'Saving…');
+      document.body.append(el);
+      el.open = true;
+      vi.advanceTimersByTime(100);
+      expect(document.querySelector('.a11y-live-announcer[role="alert"]')?.textContent).toBe('Saving…');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('sets role=alert, aria-live=assertive (no aria-busy, which would mute the alert), and locks scroll on open', () => {
     const el = mount();
     document.body.appendChild(el);

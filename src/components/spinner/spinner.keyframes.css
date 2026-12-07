@@ -1,0 +1,9 @@
+/* <a11y-spinner>'s keyframes, apart from spinner.css so a host that can't have
+   global @keyframes names (a scoped widget) can leave them out, define its own
+   and point the --a11y-spinner-animation-name* variables at them. */
+
+@keyframes a11y-spinner-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

@@ -1,0 +1,6 @@
+/* Everything <a11y-emergency-dialog> needs, on its own: a11y-elements/css/emergency-dialog.css.
+   The shared tokens are apart, in tokens.css (optional: every value has a fallback). */
+@import url('../overlays/core/overlay-runtime.css');
+@import url('../overlays/core/modal-overlay.keyframes.css');
+@import url('../overlays/modal/modal.css');
+@import url('../overlays/emergency-dialog/emergency-dialog.css');

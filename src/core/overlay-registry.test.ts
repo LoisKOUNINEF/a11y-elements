@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { announce } from './announce.js';
 import {
   inertOutside,
   isInsideOverlayOpenedAfter,
@@ -107,6 +108,20 @@ describe('inertOutside() — stacked layers', () => {
     expect(a.hasAttribute('inert')).toBe(false);
   });
 
+  it("never makes announce()'s regions inert, with or without an exempt (modal, blocking loader)", () => {
+    const { main, a, b } = page();
+    announce('Before');
+    announce('Urgent', { politeness: 'assertive' });
+    const regions = [...document.querySelectorAll('.a11y-live-announcer')];
+    expect(regions).toHaveLength(2);
+    const releaseA = inertOutside(a, (el) => el.classList.contains('a11y-passive-overlay-region'));
+    const releaseB = inertOutside(b);
+    expect(main.hasAttribute('inert')).toBe(true);
+    for (const region of regions) expect(region.hasAttribute('inert')).toBe(false);
+    releaseB();
+    releaseA();
+  });
+
   it('un-inerts the new top layer when the one above it closes', () => {
     const { main, a, b } = page();
     const releaseA = inertOutside(a);
@@ -154,5 +169,77 @@ describe('isInsideOverlayOpenedAfter', () => {
       unregisterOpenOverlay(upper);
       form.remove();
     }
+  });
+});
+
+describe('live regions owned by the top modal dialog (aria-owns)', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  const isPassive = (el: Element) => el.classList.contains('a11y-passive-overlay-region');
+  const owns = (el: Element) => (el.getAttribute('aria-owns') ?? '').split(/\s+/).filter(Boolean);
+
+  /** A modal layer's chrome: a backdrop (`keep`) holding the `aria-modal` dialog. */
+  function modalLayer(id: string): { backdrop: HTMLElement; dialog: HTMLElement } {
+    document.body.insertAdjacentHTML('beforeend', `<div id="${id}"><div role="dialog" aria-modal="true"></div></div>`);
+    const backdrop = document.getElementById(id)!;
+    return { backdrop, dialog: backdrop.firstElementChild as HTMLElement };
+  }
+
+  function toastRegion(): HTMLElement {
+    const region = document.createElement('div');
+    region.className = 'a11y-passive-overlay-region';
+    document.body.append(region);
+    return region;
+  }
+
+  it("owns announce()'s regions and the toast regions, keeping the consumer's own ids, until the layer pops", () => {
+    document.body.innerHTML = '<main></main>';
+    announce('Hi');
+    const toast = toastRegion();
+    const { backdrop, dialog } = modalLayer('m');
+    dialog.setAttribute('aria-owns', 'mine');
+    const release = inertOutside(backdrop, isPassive);
+    const announcer = document.querySelector('.a11y-live-announcer')!;
+    expect(owns(dialog)).toEqual(['mine', announcer.id, toast.id]);
+    expect(announcer.id).toMatch(/^a11y-live-/);
+    release();
+    expect(owns(dialog)).toEqual(['mine']);
+  });
+
+  it('moves the ownership to a nested modal, and back when it closes', () => {
+    announce('Hi');
+    const lower = modalLayer('lower');
+    const releaseLower = inertOutside(lower.backdrop, isPassive);
+    const upper = modalLayer('upper');
+    const releaseUpper = inertOutside(upper.backdrop, isPassive);
+    expect(lower.dialog.hasAttribute('aria-owns')).toBe(false);
+    expect(owns(upper.dialog)).toHaveLength(1);
+    releaseUpper();
+    expect(owns(lower.dialog)).toHaveLength(1);
+    releaseLower();
+    expect(lower.dialog.hasAttribute('aria-owns')).toBe(false);
+  });
+
+  it('owns a region created after the modal opened', () => {
+    const { backdrop, dialog } = modalLayer('m');
+    const release = inertOutside(backdrop, isPassive);
+    announce('Saved'); // creates the announcer region now
+    const announcer = document.querySelector('.a11y-live-announcer')!;
+    expect(owns(dialog)).toEqual([announcer.id]);
+    release();
+  });
+
+  it('sets no aria-owns for a layer without a modal dialog (blocking loader), which inerts the toast regions', () => {
+    announce('Hi');
+    const toast = toastRegion();
+    document.body.insertAdjacentHTML('beforeend', '<div id="loader" role="alert"></div>');
+    const loader = document.getElementById('loader')!;
+    const release = inertOutside(loader);
+    expect(loader.hasAttribute('aria-owns')).toBe(false);
+    expect(toast.hasAttribute('inert')).toBe(true);
+    expect(document.querySelector('.a11y-live-announcer')!.hasAttribute('inert')).toBe(false);
+    release();
   });
 });

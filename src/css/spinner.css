@@ -1,0 +1,4 @@
+/* Everything <a11y-spinner> needs, on its own: a11y-elements/css/spinner.css.
+   The shared tokens are apart, in tokens.css (optional: every value has a fallback). */
+@import url('../components/spinner/spinner.keyframes.css');
+@import url('../components/spinner/spinner.css');

@@ -1,0 +1,4 @@
+/* Everything <a11y-skeleton> needs, on its own: a11y-elements/css/skeleton.css.
+   The shared tokens are apart, in tokens.css (optional: every value has a fallback). */
+@import url('../components/skeleton/skeleton.keyframes.css');
+@import url('../components/skeleton/skeleton.css');

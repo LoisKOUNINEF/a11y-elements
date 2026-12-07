@@ -1,0 +1,5 @@
+/* Everything <a11y-notification-banner> needs, on its own: a11y-elements/css/notification-banner.css.
+   The shared tokens are apart, in tokens.css (optional: every value has a fallback). */
+@import url('../overlays/core/overlay-runtime.css');
+@import url('../overlays/notification-banner/notification-banner.css');
+@import url('../overlays/notification-banner/notification-banner.keyframes.css');

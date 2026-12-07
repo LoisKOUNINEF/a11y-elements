@@ -56,6 +56,31 @@ export interface A11yStrings {
   fileSizeRejected: string;
   /** Shown and announced for a file past `max-files`; `{name}`, `{max}`. */
   fileCountRejected: string;
+  /** Accessible name of each `<a11y-reorder>` handle; `{name}` is the item's name. */
+  reorderItem: string;
+  /** How to use an `<a11y-reorder>` handle: its description (`aria-describedby`). */
+  reorderInstructions: string;
+  /** Accessible names of `<a11y-reorder>`'s move buttons (`data-reorder-move="up|down|first|last"`); `{name}` is the item's name. */
+  reorderMoveUp: string;
+  reorderMoveDown: string;
+  reorderMoveFirst: string;
+  reorderMoveLast: string;
+  /** Announced when an `<a11y-reorder>` item is picked up; `{name}`, `{position}`, `{count}`. */
+  reorderPickedUp: string;
+  /** Announced at each keyboard step while an item is picked up; `{name}`, `{position}`, `{count}`. */
+  reorderMovedTo: string;
+  /** Announced when a picked-up item is dropped; `{name}`, `{position}`, `{count}`. */
+  reorderDropped: string;
+  /** Announced when picking up is cancelled (Escape); `{name}`, `{position}`, `{count}`. */
+  reorderCancelled: string;
+  /** Announced after a move button or a drag moved an item; `{name}`, `{position}`, `{count}`. */
+  reorderMoved: string;
+  /** `<a11y-tree selection="multiple">`: announced after a range or select all; `{count}`. */
+  treeSelectedCount: string;
+  /** `<a11y-tree selection="multiple">`: announced when Space or a click selects an item; `{name}`. */
+  treeItemSelected: string;
+  /** `<a11y-tree selection="multiple">`: announced when Space or a click deselects an item; `{name}`. */
+  treeItemDeselected: string;
 }
 
 export const DEFAULT_STRINGS: Readonly<A11yStrings> = Object.freeze({
@@ -83,6 +108,20 @@ export const DEFAULT_STRINGS: Readonly<A11yStrings> = Object.freeze({
   fileTypeRejected: '{name} wasn’t added: this type of file isn’t allowed',
   fileSizeRejected: '{name} wasn’t added: it’s larger than {maxSize}',
   fileCountRejected: '{name} wasn’t added: too many files (maximum {max})',
+  reorderItem: 'Reorder {name}',
+  reorderInstructions: 'Press Space to pick up. Use the arrow keys to move, Space to drop, Escape to cancel.',
+  reorderMoveUp: 'Move {name} up',
+  reorderMoveDown: 'Move {name} down',
+  reorderMoveFirst: 'Move {name} to the top',
+  reorderMoveLast: 'Move {name} to the bottom',
+  reorderPickedUp: '{name} picked up. Position {position} of {count}.',
+  reorderMovedTo: 'Moved to position {position} of {count}.',
+  reorderDropped: '{name} dropped at position {position} of {count}.',
+  reorderCancelled: 'Reorder cancelled. {name} back at position {position} of {count}.',
+  reorderMoved: '{name} moved to position {position} of {count}.',
+  treeSelectedCount: '{count} selected',
+  treeItemSelected: '{name} selected',
+  treeItemDeselected: '{name} deselected',
 });
 
 /** Dispatched on `document` whenever `setStrings()`/`resetStrings()` runs, so mounted elements can relabel themselves. */

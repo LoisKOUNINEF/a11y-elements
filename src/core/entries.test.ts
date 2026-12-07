@@ -30,6 +30,10 @@ describe('define entries', () => {
         expect(typeof mod.resetStrings).toBe('function');
       });
 
+      it('exports announce', () => {
+        expect(typeof mod.announce).toBe('function');
+      });
+
       if (isOverlay) {
         it('exports removeOverlaysWithin', () => {
           expect(typeof mod.removeOverlaysWithin).toBe('function');

@@ -1,0 +1,3 @@
+/* Everything <a11y-card-link> needs, on its own: a11y-elements/css/card-link.css.
+   The shared tokens are apart, in tokens.css (optional: every value has a fallback). */
+@import url('../components/card-link/card-link.css');

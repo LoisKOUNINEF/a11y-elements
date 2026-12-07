@@ -113,20 +113,19 @@ describe('a11y-anchor — internal same-page anchors', () => {
     expect(target.hasAttribute('tabindex')).toBe(false);
   });
 
-  it('announces navigation via a a11y-visually-hidden live region, then removes it after ~3s', () => {
+  it('announces navigation through announce()\'s shared live region, cleared a few seconds later', () => {
     vi.useFakeTimers();
     document.body.insertAdjacentHTML('beforeend', '<h2 id="section-2">Section 2</h2>');
     const el = mount('<a href="#section-2">Jump</a>');
     el.querySelector('a')!.dispatchEvent(new MouseEvent('click', { cancelable: true, bubbles: true }));
 
     vi.advanceTimersByTime(100);
-    const live = document.querySelector('[role="status"][aria-live="polite"]')!;
+    const live = document.querySelector('.a11y-live-announcer[role="status"][aria-live="polite"]')!;
     expect(live).not.toBeNull();
-    expect(live.className).toBe('a11y-visually-hidden');
     expect(live.textContent).toBe('Navigated to Section 2');
 
-    vi.advanceTimersByTime(3000);
-    expect(document.querySelector('[role="status"][aria-live="polite"]')).toBeNull();
+    vi.advanceTimersByTime(5000);
+    expect(live.textContent).toBe('');
   });
 
   it('Space also activates an internal anchor (native <a> only activates on Enter)', () => {

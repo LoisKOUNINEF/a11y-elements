@@ -34,7 +34,7 @@
   width: 100%;
   padding: var(--a11y-notification-banner-padding, 0.75rem 1.5rem);
   color: var(--a11y-color-text-on-info, var(--a11y-color-text, white));
-  animation: a11y-notification-banner-fade-in var(--a11y-notification-banner-animation-duration, 0.3s) ease;
+  animation: var(--a11y-notification-banner-animation-name, a11y-notification-banner-fade-in) var(--a11y-notification-banner-animation-duration, 0.3s) ease;
 }
 
 .a11y-notification-banner--info {
@@ -76,17 +76,7 @@
 
 /* Slides in from the edge it's pinned to. */
 .a11y-notification-banner-region__bottom .a11y-notification-banner {
-  animation-name: a11y-notification-banner-fade-in-up;
-}
-
-@keyframes a11y-notification-banner-fade-in-up {
-  from { opacity: 0; transform: translateY(8px); }
-  to   { opacity: 1; transform: translateY(0); }
-}
-
-@keyframes a11y-notification-banner-fade-in {
-  from { opacity: 0; transform: translateY(-8px); }
-  to   { opacity: 1; transform: translateY(0); }
+  animation-name: var(--a11y-notification-banner-animation-name-up, a11y-notification-banner-fade-in-up);
 }
 
 @media (prefers-reduced-motion: reduce) {

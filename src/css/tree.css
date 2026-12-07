@@ -1,0 +1,3 @@
+/* Everything <a11y-tree> needs, on its own: a11y-elements/css/tree.css.
+   The shared tokens are apart, in tokens.css (optional: every value has a fallback). */
+@import url('../components/tree/tree.css');

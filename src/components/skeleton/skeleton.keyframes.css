@@ -1,0 +1,8 @@
+/* <a11y-skeleton>'s keyframes, apart from skeleton.css so a host that can't have
+   global @keyframes names (a scoped widget) can leave them out, define its own
+   and point the --a11y-skeleton-animation-name* variables at them. */
+
+@keyframes a11y-skeleton-pulse {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: var(--a11y-skeleton-pulse-min-opacity, 0.45); }
+}

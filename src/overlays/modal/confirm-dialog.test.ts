@@ -12,6 +12,9 @@ afterEach(() => {
 
 const button = (cls: string): HTMLButtonElement => document.querySelector<HTMLButtonElement>(`.a11y-confirm__${cls}`)!;
 
+/** Focus moves into a modal once it's shown: the frame after it opens (no transition under jsdom). */
+const shown = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+
 describe('confirmDialog', () => {
   it('shows the title and message in an open modal named after the title', () => {
     void confirmDialog({ title: 'Delete all notes?', message: 'This can’t be undone.' });
@@ -34,8 +37,9 @@ describe('confirmDialog', () => {
     expect(document.querySelector('.a11y-confirm__message')!.firstChild).toBe(em);
   });
 
-  it('starts focus on Cancel', () => {
+  it('starts focus on Cancel', async () => {
     void confirmDialog({ title: 'Delete?' });
+    await shown();
     expect(document.activeElement).toBe(button('cancel'));
   });
 

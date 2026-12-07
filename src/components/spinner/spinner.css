@@ -2,12 +2,6 @@
    from the original component. Tunables are CSS custom properties
    (`--a11y-spinner-*`), settable by any consumer with zero build step. */
 
-@keyframes a11y-spinner-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 .a11y-spinner {
   display: inline-flex;
   justify-content: center;
@@ -16,7 +10,7 @@
 
 .a11y-spinner__ring {
   border-radius: var(--a11y-spinner-border-radius, 50%);
-  animation: a11y-spinner-spin var(--a11y-spinner-duration, 1s) linear infinite;
+  animation: var(--a11y-spinner-animation-name, a11y-spinner-spin) var(--a11y-spinner-duration, 1s) linear infinite;
   width: var(--a11y-spinner-size, 2rem);
   height: var(--a11y-spinner-size, 2rem);
   border: var(--a11y-spinner-thickness, 3px) solid transparent;

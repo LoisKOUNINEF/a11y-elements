@@ -53,10 +53,6 @@
     var(--a11y-progress-color-surface, var(--a11y-color-surface-muted, #f3f4f6)) 75%
   );
   background-size: 200% 100%;
-  animation: a11y-progress-indeterminate var(--a11y-progress-indeterminate-duration, 1.5s) linear infinite;
+  animation: var(--a11y-progress-animation-name, a11y-progress-indeterminate) var(--a11y-progress-indeterminate-duration, 1.5s) linear infinite;
 }
 
-@keyframes a11y-progress-indeterminate {
-  0%   { background-position: 200% 0; }
-  100% { background-position: -200% 0; }
-}

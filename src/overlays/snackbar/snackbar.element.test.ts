@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import './define.js';
 import { notify } from './define.js';
 import { raw } from '../../core/template.js';
+import { inertOutside } from '../../core/overlay-registry.js';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -434,5 +435,20 @@ describe('a11y-snackbar — onClose', () => {
     expect(Array.from(el.querySelectorAll('.a11y-snackbar__message'), (m: Element) => m.textContent)).toEqual(['e', 'd']);
     el.notify('f');
     expect(el.querySelectorAll('.a11y-snackbar')).toHaveLength(2); // f queued behind max-stack 2
+  });
+});
+
+describe('a11y-snackbar under an open modal', () => {
+  it('a region created while the modal is open is owned by its dialog (aria-owns), and released with it', async () => {
+    document.body.innerHTML = '<div id="backdrop"><div role="dialog" aria-modal="true"></div></div>';
+    const backdrop = document.getElementById('backdrop')!;
+    const dialog = backdrop.firstElementChild!;
+    const release = inertOutside(backdrop, (el) => el.classList.contains('a11y-passive-overlay-region'));
+    notify('Saved'); // finds no region: creates one now
+    const region = document.querySelector('a11y-snackbar')!;
+    expect(region.hasAttribute('inert')).toBe(false);
+    expect(dialog.getAttribute('aria-owns')).toBe(region.id);
+    release();
+    expect(dialog.hasAttribute('aria-owns')).toBe(false);
   });
 });

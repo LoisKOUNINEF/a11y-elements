@@ -1,0 +1,5 @@
+/* Everything <a11y-snackbar> needs, on its own: a11y-elements/css/snackbar.css.
+   The shared tokens are apart, in tokens.css (optional: every value has a fallback). */
+@import url('../overlays/core/overlay-runtime.css');
+@import url('../overlays/snackbar/snackbar.css');
+@import url('../overlays/snackbar/snackbar.keyframes.css');

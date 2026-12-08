@@ -27,7 +27,7 @@ export { TextareaElement } from './components/textarea/define.js';
 export { TreeElement } from './components/tree/define.js';
 export type { TreeActivateDetail, TreeChangeDetail, TreeSelection, TreeToggleDetail } from './components/tree/define.js';
 export { ReorderElement } from './components/reorder/define.js';
-export type { ReorderDetail, ReorderMove } from './components/reorder/define.js';
+export type { ReorderDetail, ReorderEndDetail, ReorderMove } from './components/reorder/define.js';
 export { VisuallyHiddenElement } from './components/visually-hidden/define.js';
 export { BlockingLoaderElement } from './overlays/blocking-loader/define.js';
 export { ContextMenuElement } from './overlays/context-menu/define.js';

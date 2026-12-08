@@ -132,13 +132,14 @@ describe('a11y-reorder: markup', () => {
 const press = (target: Element, key: string) =>
   target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
 
-/** Every a11y-reorder-* event, as "type key from→to order". */
+/** Every a11y-reorder-* event, as "type key from→to order" (and "changed" or "kept" for an end). */
 function record(el: Element): string[] {
   const log: string[] = [];
-  for (const type of ['start', 'move', 'cancel', 'change']) {
+  for (const type of ['start', 'move', 'cancel', 'change', 'end']) {
     el.addEventListener(`a11y-reorder-${type}`, (e) => {
       const d = (e as CustomEvent).detail;
-      log.push(`${type} ${d.key} ${d.from}→${d.to} ${d.order.join(',')}${d.item === item(el, d.key) ? '' : ' (wrong item)'}`);
+      const changed = type === 'end' ? (d.changed ? ' changed' : ' kept') : '';
+      log.push(`${type} ${d.key} ${d.from}→${d.to} ${d.order.join(',')}${changed}${d.item === item(el, d.key) ? '' : ' (wrong item)'}`);
     });
   }
   return log;
@@ -172,6 +173,7 @@ describe('a11y-reorder: keyboard', () => {
       'move milk 0→0 milk,eggs,bread',
       'move milk 0→1 eggs,milk,bread',
       'change milk 0→1 eggs,milk,bread',
+      'end milk 0→1 eggs,milk,bread changed',
     ]);
     expect(h.getAttribute('aria-pressed')).toBe('false');
     expect(el.order).toEqual(['milk', 'eggs', 'bread']); // the DOM is the consumer's to change
@@ -187,7 +189,7 @@ describe('a11y-reorder: keyboard', () => {
     document.addEventListener('keydown', () => (reachedDocument = true), { once: true });
     press(h, 'Escape');
     expect(reachedDocument).toBe(false);
-    expect(log.at(-1)).toBe('cancel eggs 1→1 milk,eggs,bread');
+    expect(log.slice(-2)).toEqual(['cancel eggs 1→1 milk,eggs,bread', 'end eggs 1→1 milk,eggs,bread kept']);
     expect(h.getAttribute('aria-pressed')).toBe('false');
   });
 
@@ -200,7 +202,7 @@ describe('a11y-reorder: keyboard', () => {
     h.click();
     document.getElementById('after')!.focus();
     expect(h.getAttribute('aria-pressed')).toBe('false');
-    expect(log).toEqual(['start bread 2→2 milk,eggs,bread']);
+    expect(log).toEqual(['start bread 2→2 milk,eggs,bread', 'end bread 2→2 milk,eggs,bread kept']);
   });
 
   it('arrows do nothing until an item is picked up, and only on its own handle', () => {
@@ -219,7 +221,7 @@ describe('a11y-reorder: keyboard', () => {
     press(h, ' ');
     press(h, 'ArrowDown');
     press(h, 'Enter');
-    expect(log).toEqual(['start a 0→0 a,b', 'move a 0→1 b,a', 'change a 0→1 b,a']);
+    expect(log).toEqual(['start a 0→0 a,b', 'move a 0→1 b,a', 'change a 0→1 b,a', 'end a 0→1 b,a changed']);
   });
 
   it('announces each step through announce()', () => {
@@ -267,7 +269,7 @@ describe('a11y-reorder: consumer re-renders', () => {
     expect(document.activeElement).toBe(handle(el, 'milk'));
     (document.activeElement as HTMLElement).click();
     await flush();
-    expect(log.at(-1)).toBe('change milk 0→2 eggs,bread,milk');
+    expect(log.slice(-2)).toEqual(['change milk 0→2 eggs,bread,milk', 'end milk 0→2 eggs,bread,milk changed']);
     expect(handle(el, 'milk').getAttribute('aria-pressed')).toBe('false');
     expect(document.activeElement).toBe(handle(el, 'milk'));
   });
@@ -296,7 +298,7 @@ describe('a11y-reorder: consumer re-renders', () => {
     document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
     h.blur(); // focus goes to <body>, the handle stays in the page
     await flush();
-    expect(log.at(-1)).toBe('change eggs 1→0 eggs,milk,bread');
+    expect(log.slice(-2)).toEqual(['change eggs 1→0 eggs,milk,bread', 'end eggs 1→0 eggs,milk,bread changed']);
     expect(h.getAttribute('aria-pressed')).toBe('false');
   });
 
@@ -322,7 +324,8 @@ describe('a11y-reorder: consumer re-renders', () => {
     handle(el, 'bread').click();
     item(el, 'bread').remove();
     await flush();
-    expect(log.at(-1)).toBe('cancel bread 2→2 milk,eggs,bread (wrong item)'); // the removed node: no longer in the list
+    // The removed node: no longer in the list.
+    expect(log.slice(-2)).toEqual(['cancel bread 2→2 milk,eggs,bread (wrong item)', 'end bread 2→2 milk,eggs,bread kept (wrong item)']);
     expect(el.order).toEqual(['milk', 'eggs']);
   });
 
@@ -383,5 +386,135 @@ describe('a11y-reorder: move buttons', () => {
     expect(move(el, 'eggs', 'last').getAttribute('aria-label')).toBe('Move Eggs to the bottom');
     move(el, 'milk', 'last').click();
     expect(log).toEqual(['change milk 0→2 eggs,bread,milk']);
+  });
+});
+
+/** A pointer event jsdom can dispatch: a plain bubbling event carrying the fields the drag reads. */
+function pointer(target: Element, type: string, clientY: number): void {
+  const e = new Event(type, { bubbles: true, cancelable: true });
+  Object.assign(e, { pointerId: 1, isPrimary: true, button: 0, clientY });
+  target.dispatchEvent(e);
+}
+
+/** Gives the rows a layout (jsdom has none): 40 px each, from the top. */
+function layOut(el: ReorderElement): void {
+  el.querySelectorAll<HTMLElement>('[data-reorder-item]').forEach((row, i) => {
+    row.getBoundingClientRect = () => ({ top: i * 40, bottom: i * 40 + 40, height: 40, left: 0, right: 100, width: 100, x: 0, y: i * 40, toJSON: () => ({}) });
+  });
+}
+
+describe('a11y-reorder: end event', () => {
+  it('ends a keyboard drop after a move, after its change, with changed', () => {
+    const el = mount();
+    const log = record(el);
+    const h = handle(el, 'milk');
+    h.click();
+    press(h, 'ArrowDown');
+    h.click();
+    expect(log.slice(-2)).toEqual(['change milk 0→1 eggs,milk,bread', 'end milk 0→1 eggs,milk,bread changed']);
+  });
+
+  it('ends a drop in place, which fires no change', () => {
+    const el = mount();
+    const log = record(el);
+    const h = handle(el, 'eggs');
+    h.click();
+    press(h, 'ArrowDown');
+    press(h, 'ArrowUp'); // back where it was
+    h.click();
+    expect(log.filter((line) => !line.startsWith('move'))).toEqual(['start eggs 1→1 milk,eggs,bread', 'end eggs 1→1 milk,eggs,bread kept']);
+  });
+
+  it('ends a Tab away from the picked-up handle', () => {
+    const el = mount();
+    document.body.insertAdjacentHTML('beforeend', '<input id="after">');
+    const log = record(el);
+    const h = handle(el, 'milk');
+    h.focus();
+    h.click();
+    press(h, 'ArrowDown');
+    document.getElementById('after')!.focus();
+    expect(log.slice(-2)).toEqual(['change milk 0→1 eggs,milk,bread', 'end milk 0→1 eggs,milk,bread changed']);
+  });
+
+  it('ends an Escape cancel, after its cancel, with the original order', () => {
+    const el = mount();
+    const log = record(el);
+    const h = handle(el, 'bread');
+    h.click();
+    press(h, 'Home');
+    press(h, 'Escape');
+    expect(log.slice(-2)).toEqual(['cancel bread 2→2 milk,eggs,bread', 'end bread 2→2 milk,eggs,bread kept']);
+  });
+
+  it('ends a drag released past an item, after its change', () => {
+    const el = mount();
+    layOut(el);
+    const log = record(el);
+    const h = handle(el, 'milk');
+    pointer(h, 'pointerdown', 20);
+    pointer(h, 'pointermove', 70); // past eggs' middle (60)
+    pointer(h, 'pointerup', 70);
+    expect(log).toEqual([
+      'start milk 0→0 milk,eggs,bread',
+      'change milk 0→1 eggs,milk,bread',
+      'end milk 0→1 eggs,milk,bread changed',
+    ]);
+  });
+
+  it('ends a drag cancelled with Escape, or released where it started', () => {
+    const el = mount();
+    layOut(el);
+    const log = record(el);
+    const h = handle(el, 'eggs');
+    pointer(h, 'pointerdown', 60);
+    pointer(h, 'pointermove', 110);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    pointer(h, 'pointerdown', 60);
+    pointer(h, 'pointermove', 70); // started, but short of bread's middle (100)
+    pointer(h, 'pointerup', 70);
+    expect(log).toEqual([
+      'start eggs 1→1 milk,eggs,bread',
+      'cancel eggs 1→1 milk,eggs,bread',
+      'end eggs 1→1 milk,eggs,bread kept',
+      'start eggs 1→1 milk,eggs,bread',
+      'cancel eggs 1→1 milk,eggs,bread',
+      'end eggs 1→1 milk,eggs,bread kept',
+    ]);
+  });
+
+  it('ends a pick-up whose item was removed, after its cancel', async () => {
+    const el = mount();
+    const log = record(el);
+    handle(el, 'milk').click();
+    item(el, 'milk').remove();
+    await flush();
+    expect(log.slice(-2).map((line) => line.replace(' (wrong item)', ''))).toEqual([
+      'cancel milk 0→0 milk,eggs,bread',
+      'end milk 0→0 milk,eggs,bread kept',
+    ]);
+  });
+
+  it('fires no end without a start: a move button, or a press under the drag threshold', () => {
+    const el = mount();
+    layOut(el);
+    const log = record(el);
+    move(el, 'eggs', 'up').click();
+    const h = handle(el, 'bread');
+    pointer(h, 'pointerdown', 100);
+    pointer(h, 'pointermove', 102); // under 4 px: still a click
+    pointer(h, 'pointerup', 102);
+    expect(log).toEqual(['change eggs 1→0 eggs,milk,bread']);
+  });
+
+  it('fires no end once the element is removed mid-drag', () => {
+    const el = mount();
+    layOut(el);
+    const log = record(el);
+    const h = handle(el, 'milk');
+    pointer(h, 'pointerdown', 20);
+    pointer(h, 'pointermove', 70);
+    el.remove();
+    expect(log.some((line) => line.startsWith('end'))).toBe(false);
   });
 });

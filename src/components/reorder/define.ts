@@ -10,5 +10,5 @@ declare global {
 }
 
 export { ReorderElement };
-export type { ReorderDetail, ReorderMove } from './reorder.element.js';
+export type { ReorderDetail, ReorderEndDetail, ReorderMove } from './reorder.element.js';
 export * from '../../core/zero-build-exports.js';

@@ -2,8 +2,8 @@
 
 Framework-agnostic accessibility Custom Elements (Web Components). A behavior layer, not a themed UI kit. 
 
-- See a [demo of the components](https://nutin.dev/a11y-elements/elements)
-- See a [demo of the overlays](https://nutin.dev/a11y-elements/overlays)
+- See a [demo of the components](https://nutin.dev/a11y-elements/demo/components)
+- See a [demo of the overlays](https://nutin.dev/a11y-elements/demo/overlays)
 
 ## Elements
 
@@ -955,10 +955,11 @@ list.addEventListener('a11y-reorder-change', (e) => save(e.detail.order)); // th
 | --- | --- | --- |
 | `label` | attribute | The list's accessible name (`aria-label`), unless it has `aria-labelledby` or its own `aria-label`. |
 | `order` | property (read-only) | Every item's key, in DOM order. |
-| `a11y-reorder-start` | event | A pick-up or a drag begins. Hold your own updates until it ends, if you like. |
+| `a11y-reorder-start` | event | A pick-up or a drag begins. Hold your own updates until `a11y-reorder-end`, if you like. |
 | `a11y-reorder-move` | event | Each keyboard step while picked up: render `detail.order`. The item stays picked up. |
 | `a11y-reorder-cancel` | event | Escape, or a cancelled drag: render `detail.order`, the original order. |
 | `a11y-reorder-change` | event | The order to keep: a drop, a move button or a drag release. Not fired when nothing moved. |
+| `a11y-reorder-end` | event | A gesture that fired `a11y-reorder-start` is over: dropped (in place too, or by leaving the handle), released, cancelled, or its item removed. Fired after its `change` or `cancel`, if any. `detail.changed` says whether the order changed (type `ReorderEndDetail`). Not fired for move buttons, nor when the element is removed. |
 
 Every event's `detail` is `{ item, key, from, to, order }`: the item element, its key, its index before the gesture and after this step, and every key in the new order.
 

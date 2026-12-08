@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.1
+
+### Fixes
+
+- `<a11y-reorder>` properly fires `a11y-reorder-end` once every gesture that fired `a11y-reorder-start` is over, after its `a11y-reorder-change` or `a11y-reorder-cancel`, if any. A keyboard pick-up dropped in place, or left with Tab, used to fire nothing at its end.
+
+- `announce()` starts a new region, and a new message window, when its region is in another document.
+
 ## 1.2.0
 
 ### Features

@@ -89,6 +89,23 @@ describe('announce()', () => {
     expect(polite()!.textContent).toBe('New page');
   });
 
+  it("starts afresh in a new document, though the old region is still connected to the old one (a new test window)", () => {
+    announce('Old window'); // its timer is dropped below, as when a test runner swaps windows and timers
+    vi.clearAllTimers();
+    const old = polite()!;
+    const next = document.implementation.createHTMLDocument('');
+    vi.stubGlobal('document', next);
+    try {
+      announce('New window');
+      vi.advanceTimersByTime(ANNOUNCE_DELAY);
+      const region = next.querySelector<HTMLElement>('.a11y-live-announcer[aria-live="polite"]');
+      expect(region!.textContent).toBe('New window');
+      expect(old.isConnected).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('shares its regions with another copy of the module (another bundle)', async () => {
     vi.resetModules();
     const other = await import('./announce.js?copy' as string);

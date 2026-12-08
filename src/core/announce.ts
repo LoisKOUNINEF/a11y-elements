@@ -61,10 +61,13 @@ const HIDDEN: Record<string, string> = {
 
 function regionFor(politeness: Politeness): HTMLElement {
   const ch = state[politeness];
-  if (ch.region?.isConnected) return ch.region;
-  // A new region (first use, or the old one left the page with a swapped <body>): start the
-  // channel afresh too, so a window opened for the old page, whose timer may never fire
-  // (test runners swap their fake timers between tests), can't hold every later message back.
+  // Kept only while it's in this page: a test runner that gives each suite a new window leaves
+  // the old region connected, but to the old window's document, where nothing is read.
+  if (ch.region?.isConnected && ch.region.ownerDocument === document) return ch.region;
+  // A new region (first use, the old one left the page with a swapped <body>, or it's in
+  // another document): start the channel afresh too, so a window opened for the old page, whose
+  // timer may never fire (test runners swap their fake timers between tests), can't hold every
+  // later message back.
   if (ch.setTimer) clearTimeout(ch.setTimer);
   if (ch.clearTimer) clearTimeout(ch.clearTimer);
   ch.setTimer = null;

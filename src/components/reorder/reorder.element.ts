@@ -19,6 +19,9 @@ export interface ReorderDetail {
   order: string[];
 }
 
+/** The detail of `a11y-reorder-end`: the gesture's final step, and whether the order changed. */
+export type ReorderEndDetail = ReorderDetail & { changed: boolean };
+
 const ITEM = '[data-reorder-item]';
 const HANDLE = '[data-reorder-handle]';
 const MOVE = '[data-reorder-move]';
@@ -114,7 +117,9 @@ export function keyOf(item: Element): string {
  *
  * Events, all with `{ item, key, from, to, order }`: `a11y-reorder-start`,
  * `a11y-reorder-move` (each keyboard step), `a11y-reorder-cancel` (render
- * `order` back), `a11y-reorder-change` (the order to keep).
+ * `order` back), `a11y-reorder-change` (the order to keep). Every gesture
+ * that fired `a11y-reorder-start` then fires `a11y-reorder-end`, after its
+ * change or cancel, with `changed` too: a drop in place included.
  *
  * ```html
  * <a11y-reorder label="Shopping list">
@@ -165,7 +170,7 @@ export class ReorderElement extends A11yWrapperElement {
 
   /** Removed mid-gesture: nothing is left behind (a drag's window listener, its transforms). */
   protected override onDisconnect(): void {
-    this._endDrag(false);
+    this._endDrag(false, false); // the element is gone: no end event
     this._grab = null;
     this._follow = null;
   }
@@ -482,8 +487,11 @@ export class ReorderElement extends A11yWrapperElement {
     this._endDrag(true);
   }
 
-  /** Ends the drag in progress: kept (released) or cancelled. A pending one just goes. */
-  private _endDrag(keep: boolean): void {
+  /**
+   * Ends the drag in progress: kept (released) or cancelled. A pending one just goes.
+   * `end`: whether a started one fires `a11y-reorder-end` (not once the element is gone).
+   */
+  private _endDrag(keep: boolean, end = true): void {
     const drag = this._drag;
     if (!drag) return;
     this._drag = null;
@@ -498,9 +506,11 @@ export class ReorderElement extends A11yWrapperElement {
     if (keep && drag.to !== drag.from) {
       const order = moveKey(drag.order, drag.key, drag.to);
       this.emit<ReorderDetail>('a11y-reorder-change', { item, key: drag.key, from: drag.from, to: drag.to, order });
+      if (end) this._end({ item, key: drag.key, from: drag.from, to: drag.to, order: [...order] }, true);
       this._say('reorderMoved', drag.key, order);
     } else {
       this.emit<ReorderDetail>('a11y-reorder-cancel', { item, key: drag.key, from: drag.from, to: drag.from, order: [...drag.order] });
+      if (end) this._end({ item, key: drag.key, from: drag.from, to: drag.from, order: [...drag.order] }, false);
     }
   }
 
@@ -510,6 +520,12 @@ export class ReorderElement extends A11yWrapperElement {
     this._grab = null;
     const index = grab.original.indexOf(grab.key);
     this.emit<ReorderDetail>('a11y-reorder-cancel', { item: grab.item, key: grab.key, from: index, to: index, order: [...grab.original] });
+    this._end({ item: grab.item, key: grab.key, from: index, to: index, order: [...grab.original] }, false);
+  }
+
+  /** Every gesture that fired `a11y-reorder-start` ends with this, after its change or cancel event. */
+  private _end(detail: ReorderDetail, changed: boolean): void {
+    this.emit<ReorderEndDetail>('a11y-reorder-end', { ...detail, changed });
   }
 
   private _toggle(key: string): void {
@@ -556,7 +572,9 @@ export class ReorderElement extends A11yWrapperElement {
     this._grab = null;
     this._sync();
     const { key, original, order } = grab;
-    if (!sameOrder(order, original)) this.emit<ReorderDetail>('a11y-reorder-change', this._detail(key, original.indexOf(key), order));
+    const changed = !sameOrder(order, original);
+    if (changed) this.emit<ReorderDetail>('a11y-reorder-change', this._detail(key, original.indexOf(key), order));
+    this._end(this._detail(key, original.indexOf(key), order), changed);
     this._say('reorderDropped', key, order);
   }
 
@@ -567,6 +585,7 @@ export class ReorderElement extends A11yWrapperElement {
     this._sync();
     const { key, original } = grab;
     this.emit<ReorderDetail>('a11y-reorder-cancel', this._detail(key, original.indexOf(key), original));
+    this._end(this._detail(key, original.indexOf(key), original), false);
     this._say('reorderCancelled', key, original);
   }
 

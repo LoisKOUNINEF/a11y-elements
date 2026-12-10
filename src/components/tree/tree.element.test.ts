@@ -591,7 +591,7 @@ describe('a11y-tree selection="multiple": ranges and select all', () => {
     expect(document.activeElement).toBe(item(el, 'fruits'));
   });
 
-  it('Ctrl/Cmd+A selects every visible item with a key, and only once', () => {
+  it('Ctrl/Cmd+A selects every visible item with a key', () => {
     vi.useFakeTimers();
     const el = mount({ selection: 'multiple' }, MARKUP.replace('data-tree-item="banana"', 'data-tree-item=""'));
     const changes: unknown[] = [];
@@ -601,8 +601,34 @@ describe('a11y-tree selection="multiple": ranges and select all', () => {
     expect(event.defaultPrevented).toBe(true);
     expect(el.selectedKeys).toEqual(['fruits', 'apple', 'cherry', 'vegetables', 'grains']);
     expect(announcedText()).toBe('5 selected');
-    press(item(el, 'apple'), 'A', { ctrlKey: true }); // nothing new: no event
     expect(changes).toHaveLength(1);
+  });
+
+  it('Ctrl/Cmd+A again, with every visible item selected, unselects every key, hidden ones too', () => {
+    vi.useFakeTimers();
+    const el = mount({ selection: 'multiple' });
+    el.selectedKeys = ['carrot']; // in a closed group
+    const changes: CustomEvent[] = [];
+    el.addEventListener('a11y-tree-change', (e) => changes.push(e as CustomEvent));
+    press(item(el, 'apple'), 'a', { ctrlKey: true });
+    expect(el.selectedKeys).toEqual(['fruits', 'apple', 'banana', 'cherry', 'vegetables', 'carrot', 'grains']);
+    vi.advanceTimersByTime(1000);
+    press(item(el, 'apple'), 'A', { metaKey: true });
+    expect(el.selectedKeys).toEqual([]);
+    expect(item(el, 'apple').getAttribute('aria-selected')).toBe('false');
+    expect(announcedText()).toBe('0 selected');
+    expect(changes).toHaveLength(2);
+    expect(changes[1]!.detail).toMatchObject({ key: 'apple', selected: [] });
+    // The anchor is gone: Shift+Space now selects just the item.
+    press(item(el, 'cherry'), ' ', { shiftKey: true });
+    expect(el.selectedKeys).toEqual(['cherry']);
+  });
+
+  it('Ctrl/Cmd+A with some visible items unselected adds them, keeping the rest', () => {
+    const el = mount({ selection: 'multiple' });
+    el.selectedKeys = ['apple', 'carrot'];
+    press(item(el, 'apple'), 'a', { ctrlKey: true });
+    expect(el.selectedKeys).toEqual(['fruits', 'apple', 'banana', 'cherry', 'vegetables', 'carrot', 'grains']);
   });
 
   it('outside multiple mode, Ctrl/Cmd keys are left to the page', () => {

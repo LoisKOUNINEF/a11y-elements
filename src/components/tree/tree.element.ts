@@ -59,7 +59,8 @@ function keyOf(item: Element): string {
  *   `selection="single"`, Enter, Space and a click also select (`selected`).
  *   With `selection="multiple"` (`selectedKeys`), Space and a click toggle an
  *   item; Shift+Space/click, Shift+arrows and Ctrl+Shift+Home/End add ranges,
- *   Ctrl/Cmd+A adds every visible item. Focus moves never change the selection.
+ *   Ctrl/Cmd+A adds every visible item, or, when all are selected, unselects every key.
+ *   Focus moves never change the selection.
  * - Focus and open state follow each item's key, so they survive the consumer
  *   re-rendering items (with the same keys). An item that disappears, or ends
  *   up in a closed group, hands focus to its nearest visible ancestor.
@@ -568,7 +569,9 @@ export class TreeElement extends A11yWrapperElement {
     if (multiple && (e.ctrlKey || e.metaKey)) {
       e.preventDefault();
       if (selectAll) {
-        this._addToSelection(visible, item, true);
+        const keyed = visible.filter((el) => keyOf(el));
+        if (keyed.length && keyed.every((el) => this._selectedKeys.has(keyOf(el)))) this._clearSelection(item);
+        else this._addToSelection(visible, item, true);
         return;
       }
       const end = e.key === 'Home' ? 0 : visible.length - 1;
@@ -669,6 +672,15 @@ export class TreeElement extends A11yWrapperElement {
     this._sync();
     this._reportChange(acted, keyOf(acted));
     if (bulk) announce(formatString(getString('treeSelectedCount'), { count: String(this._selectedKeys.size) }));
+  }
+
+  /** Ctrl/Cmd+A when every visible item is selected: unselects every key, hidden ones too, and announces "0 selected". */
+  private _clearSelection(acted: HTMLElement): void {
+    this._selectedKeys.clear();
+    this._anchor = null;
+    this._sync();
+    this._reportChange(acted, keyOf(acted));
+    announce(formatString(getString('treeSelectedCount'), { count: '0' }));
   }
 
   /** The visible item whose label starts with what was typed: one letter again and again cycles through its matches. */

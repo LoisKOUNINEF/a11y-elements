@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.2
+
+### Fixes
+
+- `<a11y-tree>`: `selection="multiple"`: Ctrl/Cmd+A, when every visible item is already selected, unselects every key (items in closed groups too), fires `a11y-tree-change` and announces "0 selected". It used to do nothing.
+
 ## 1.2.1
 
 ### Fixes

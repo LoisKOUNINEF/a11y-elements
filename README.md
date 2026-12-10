@@ -1247,13 +1247,14 @@ Turns your own nested lists into the WAI-ARIA Tree View pattern. Items are the `
   * Shift+Space or a Shift+click adds every visible item from the last one toggled to this one. A Shift+click doesn't activate.
   * Shift+Up/Down move focus and select both the item left and the one reached.
   * Ctrl+Shift+Home/End select from the focused item to the first/last visible item, and move focus there.
-  * Ctrl/Cmd+A selects every visible item, instead of the page's text.
+  * Ctrl/Cmd+A selects every visible item, instead of the page's text. When they're all selected already, it unselects everything, items in closed groups too, and "0 selected" is announced.
   * Enter activates without changing the selection.
   * Each toggle is announced ("Apple selected", "Apple deselected"), because VoiceOver doesn't read a focused item's changed `aria-selected`. After a range or select all, the new count is announced ("4 selected").
   * The selection is kept by key, so items stay selected through re-renders, in closed groups, and when a lazy tree removes and later re-renders them. `data-tree-selected` on an item selects it initially (read once per key, like `data-tree-expanded`).
 * Focus and open state follow each item's key (`data-tree-item="key"`), so they survive re-rendering items with the same keys. When the focused item disappears, or ends up in a closed group, focus goes to its nearest visible ancestor.
 * Works inside an open shadow root. Items inside a nested `<a11y-tree>` belong to it.
 * No interactive content inside items: keys pressed there are left to it, but the tree's keyboard model doesn't reach it.
+* When users often clear large selections, put a "Clear selection" button outside the tree (items can't hold one): set `tree.selectedKeys = []` and `announce()` the result, since setting it fires no event.
 
 **Lazy children.** Render a parent's children when it opens. `onToggle` and `a11y-tree-toggle` fire on every open/close, whether from the user or the API:
 

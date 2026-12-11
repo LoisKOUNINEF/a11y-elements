@@ -1,4 +1,4 @@
-import { A11yElement } from './a11y-element.js';
+import { A11yBaseElement } from './a11y-base-element.js';
 
 /**
  * Base for elements that enhance real, consumer-authored light-DOM children
@@ -6,9 +6,9 @@ import { A11yElement } from './a11y-element.js';
  * `<a11y-picture>` wrapping a real `<picture>`/`<img>`/`<figcaption>`, or
  * `<a11y-select>` wrapping a real `<select>`/`<option>`s.
  *
- * Unlike `A11yElement`, this never replaces its children with what `render()`
- * returns — that would destroy the author's children — so it opts out of the
- * normal render pipeline and instead re-syncs (`_sync()`) from two sources:
+ * Unlike `A11yElement`, this has no render pipeline (replacing its children
+ * would destroy the author's own): it's built on `A11yBaseElement` and
+ * re-syncs (`_sync()`) from two sources:
  *
  * - **This element's own observed attributes** (e.g. `label`, `legend`),
  *   listed via `static observedAttributes` same as any other element —
@@ -25,14 +25,13 @@ import { A11yElement } from './a11y-element.js';
  * value is unchanged, and an unguarded write would retrigger the observer
  * forever.
  */
-export abstract class A11yWrapperElement extends A11yElement {
+export abstract class A11yWrapperElement extends A11yBaseElement {
   private _observer: MutationObserver | null = null;
   /** Nodes already given their listeners since the last connect — see `wireOnce()`. */
   private _wiredNodes = new WeakSet<Node>();
 
   override connectedCallback(): void {
-    this._initConnect();
-    this._connected = true;
+    super.connectedCallback();
     this._sync();
     this._observer = new MutationObserver(() => this._sync());
     this._observer.observe(this, this.observerInit());
@@ -70,9 +69,4 @@ export abstract class A11yWrapperElement extends A11yElement {
 
   /** Re-derive this element's own attributes/classes from its current children. */
   protected abstract _sync(): void;
-
-  /** Unused — content is the author's own children, never replaced. */
-  protected override render(): null {
-    return null;
-  }
 }

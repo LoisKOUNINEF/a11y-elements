@@ -14,6 +14,10 @@
 
 - `<a11y-notification-banner>`'s action button dismisses the banner before running `onAction`, as the snackbar's does: the banner is gone when `onAction` runs.
 
+- `A11yElement`: a listener added with `listen()` during a render is removed at the next render, as before. One added outside a render (in `connectedCallback`, a setter…) now lasts until disconnect. The next render used to remove it.
+
+- `afterParse()` runs its callback at once when the page has already been parsed. It used to never run it.
+
 ### Fixes
 
 - `<a11y-tooltip>`, `<a11y-dropdown>` and `<a11y-context-menu>` follow their anchor or trigger when it's replaced by a new element with the same `id` (a framework re-render), added after them, or given the `id` later. They used to stay wired to the old element, or to none: the tooltip never showed and the dropdown never opened.

@@ -1,4 +1,4 @@
-import { A11yElement } from '../../core/a11y-element.js';
+import { A11yBaseElement } from '../../core/a11y-base-element.js';
 import { FocusTrapHelper } from '../../core/focus-trap.js';
 import {
   emitOverlayClose,
@@ -85,9 +85,9 @@ interface ControllableOverlay extends HTMLElement {
  *
  * Reparenting `this` re-runs the connected/disconnected callbacks; moves go
  * through `_moveSelfTo()`, which suppresses that churn — see
- * `A11yElement._moveSelfTo()`.
+ * `A11yBaseElement._moveSelfTo()`.
  */
-export class FloatingElement extends A11yElement {
+export class FloatingElement extends A11yBaseElement {
   static get observedAttributes(): string[] {
     return [
       'position',
@@ -185,8 +185,7 @@ export class FloatingElement extends A11yElement {
 
   override connectedCallback(): void {
     if (this._isMovingSelf) return;
-    this._initConnect();
-    this._connected = true;
+    super.connectedCallback();
     const origin = this.parentNode;
     this._moveToStack();
     if (origin instanceof Element && origin !== this._stack) recordPortalOrigin(this, origin);
@@ -196,8 +195,7 @@ export class FloatingElement extends A11yElement {
     // Upgraded mid-parse (define script loaded synchronously ahead of the
     // markup): wait for the children — and a `controls` target authored
     // after this element — before wrapping/wiring them.
-    if (doc.readyState === 'loading') this.afterParse(() => this._setUp());
-    else this._setUp();
+    this.afterParse(() => this._setUp());
   }
 
   private _setUp(): void {
@@ -305,10 +303,6 @@ export class FloatingElement extends A11yElement {
     });
   }
 
-  /** Unused — the consumer's content is kept as is, never generated from a template. */
-  protected override render(): null {
-    return null;
-  }
 
   // --- placement & stacking ---
 

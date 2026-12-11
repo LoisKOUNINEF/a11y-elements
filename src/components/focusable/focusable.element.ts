@@ -1,5 +1,4 @@
 import { A11yElement } from '../../core/a11y-element.js';
-import { doc } from '../../core/safe-dom.js';
 
 /**
  * Makes an otherwise-inert element (e.g. a styled `<div>`/`<span>` that
@@ -34,9 +33,7 @@ export class FocusableElement extends A11yElement {
     this.setAttribute('role', 'button');
     if (!this.hasAttribute('tabindex')) this.setAttribute('tabindex', '0'); // keep a consumer's own (e.g. -1 for roving focus)
 
-    // While the page is still parsing, the content may not be there yet.
-    if (doc.readyState === 'loading') this.afterParse(() => this._warnIfUnnamed());
-    else this._warnIfUnnamed();
+    this.afterParse(() => this._warnIfUnnamed()); // while the page is parsing, the content may not be there yet
   }
 
   private _warnIfUnnamed(): void {

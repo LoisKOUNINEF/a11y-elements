@@ -7,7 +7,7 @@ export interface AnnounceOptions {
   politeness?: Politeness;
 }
 
-/** Marks the page-wide announcer regions, which modal layers never make `inert` (see `overlay-registry.ts`). */
+/** Marks the page-wide announcer regions, which modal layers never make `inert` (see `inert-layers.ts`). */
 export const LIVE_ANNOUNCER_CLASS = 'a11y-live-announcer';
 
 /** Between emptying a region and filling it: screen readers notice the change from empty, and a region they just met is registered first. */

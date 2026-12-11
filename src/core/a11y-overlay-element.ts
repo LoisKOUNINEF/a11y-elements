@@ -1,4 +1,4 @@
-import { A11yElement } from './a11y-element.js';
+import { A11yBaseElement } from './a11y-base-element.js';
 import {
   registerOpenOverlay,
   unregisterOpenOverlay,
@@ -18,8 +18,8 @@ import { doc } from './safe-dom.js';
  * `<dialog open>` — with `show()`/`close()` as thin convenience wrappers
  * around that same attribute, not a separate imperative lifecycle.
  *
- * Unlike `A11yElement`, this base does **not** replace its children with
- * `render()`'s nodes on every attribute change: many overlays (modal, popover,
+ * Unlike `A11yElement`, this base has no render pipeline (it's built on
+ * `A11yBaseElement`): many overlays (modal, popover,
  * tooltip) wrap real consumer-authored light-DOM children as their content,
  * and replacing the children would destroy that content. Instead, each
  * concrete overlay is fully responsible for its own DOM in `_show()`/`_hide()`
@@ -43,9 +43,9 @@ import { doc } from './safe-dom.js';
  * wrapper/backdrop chrome they build): subclasses must move `this` via
  * `_moveSelfTo()`, never a raw `appendChild`/`insertBefore`. Unguarded, the
  * connectedCallback the move refires would call `_show()` again while the
- * outer `_show()` is still on the stack. See `A11yElement._moveSelfTo()`.
+ * outer `_show()` is still on the stack. See `A11yBaseElement._moveSelfTo()`.
  */
-export abstract class A11yOverlayElement extends A11yElement {
+export abstract class A11yOverlayElement extends A11yBaseElement {
   static get observedAttributes(): string[] {
     return ['open'];
   }
@@ -73,8 +73,7 @@ export abstract class A11yOverlayElement extends A11yElement {
 
   override connectedCallback(): void {
     if (this._isMovingSelf) return; // reparented by our own _moveSelfTo() — not a real connect event
-    this._initConnect();
-    this._connected = true;
+    super.connectedCallback();
     this._portalToBody();
     this.onConnect?.();
     if (!this.open) return;
@@ -82,8 +81,7 @@ export abstract class A11yOverlayElement extends A11yElement {
     // synchronously ahead of the markup) connects before its children are
     // parsed — defer the initial show until the document is, so `_show()`
     // sees the real content (heading, focusable elements).
-    if (doc.readyState === 'loading') this.afterParse(() => this._showIfStillOpen());
-    else this._show();
+    this.afterParse(() => this._showIfStillOpen());
   }
 
   override disconnectedCallback(): void {
@@ -149,7 +147,7 @@ export abstract class A11yOverlayElement extends A11yElement {
   }
 
   /**
-   * `A11yElement._moveSelfTo()`, which every reparenting of `this` while
+   * `A11yBaseElement._moveSelfTo()`, which every reparenting of `this` while
    * building or tearing down wrapper/backdrop chrome must go through.
    */
   protected override _moveSelfTo(newParent: Node): void {
@@ -186,15 +184,5 @@ export abstract class A11yOverlayElement extends A11yElement {
     unregisterOpenOverlay(this);
     emitOverlayClose(name, { element: this, reason });
     this.onClose?.(reason);
-  }
-
-  /**
-   * Unused by overlays — content is managed explicitly by each concrete
-   * overlay in `_show()`/`_hide()`, never auto-replaced from `render()`,
-   * so that consumer-authored light-DOM children survive. Present only to
-   * satisfy `A11yElement`'s abstract contract.
-   */
-  protected override render(): null {
-    return null;
   }
 }

@@ -213,7 +213,7 @@ export function focusFromKeyboard(el: HTMLElement): void {
 
 /**
  * Page-wide stack of active traps, on `globalThis` for the same reason as
- * `overlay-registry.ts`' state: each standalone browser bundle inlines its
+ * `overlay-state.ts`: each standalone browser bundle inlines its
  * own copy of this module. Only the top trap handles keys, so stacked
  * overlays (a modal opened from a modal) don't both react to one Escape.
  */

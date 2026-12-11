@@ -47,6 +47,14 @@ class TestElement extends A11yElement {
   testSetBoolAttr(name: string, value: boolean): void {
     this.setBoolAttr(name, value);
   }
+
+  testAfterParse(callback: () => void): void {
+    this.afterParse(callback);
+  }
+
+  testListen(target: EventTarget, type: string, handler: EventListener): void {
+    this.listen(target, type, handler);
+  }
 }
 
 customElements.define('test-a11y-element', TestElement);
@@ -109,6 +117,18 @@ describe('A11yElement', () => {
     expect(el.lastClickHandlerCallCount).toBe(2);
   });
 
+  it('a listener added outside a render lasts until disconnect, not until the next render', () => {
+    const el = mount();
+    const handler = vi.fn();
+    el.testListen(document, 'test-ping', handler);
+    el.setAttribute('label', 'rerendered');
+    document.dispatchEvent(new Event('test-ping'));
+    expect(handler).toHaveBeenCalledTimes(1);
+    el.remove();
+    document.dispatchEvent(new Event('test-ping'));
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
+
   it('cleans up listeners and calls onDisconnect when removed from the DOM', () => {
     const el = mount();
     const btn = el.querySelector<HTMLButtonElement>('.inner')!;
@@ -123,6 +143,13 @@ describe('A11yElement', () => {
     el.remove();
     el.setAttribute('label', 'while-detached');
     expect(el.beforeCount).toBe(1);
+  });
+
+  it('afterParse() runs the callback at once when the page has already been parsed', () => {
+    const el = mount();
+    const callback = vi.fn();
+    el.testAfterParse(callback);
+    expect(callback).toHaveBeenCalledTimes(1);
   });
 
   it('emit() dispatches a bubbling CustomEvent with detail', () => {

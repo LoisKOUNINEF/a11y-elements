@@ -32,6 +32,8 @@ export abstract class A11yElement extends HTMLElement {
   private _cssVarOwned = new Map<string, string>();
   /** The `document` listener `_watchStrings()` added, if any — outside `listen()`, whose listeners every render clears. */
   private _stringsListener: EventListener | null = null;
+  /** True while `_moveSelfTo()` reparents this element. */
+  private _movingSelf = false;
 
   connectedCallback(): void {
     this._initConnect();
@@ -128,6 +130,41 @@ export abstract class A11yElement extends HTMLElement {
 
   /** Runs after `setStrings()`/`resetStrings()` while connected. Define it to re-apply any built-in string this element shows. */
   protected onStringsChange?(): void;
+
+  /**
+   * Whether the connected/disconnected callback running now comes from
+   * `_moveSelfTo()`: not a real connect or disconnect, to ignore.
+   */
+  protected get _isMovingSelf(): boolean {
+    return this._movingSelf;
+  }
+
+  /**
+   * Moves `this` to be the last child of `newParent`, for elements that
+   * reparent themselves (overlays into their chrome or `<body>`, floating
+   * elements into their stack). Moving a connected custom element to a
+   * *different* parent, even an already connected one, still fires
+   * `disconnectedCallback` then `connectedCallback` again (the DOM's insertion
+   * steps remove the node first; not specific to jsdom). Left unguarded, that
+   * nested `connectedCallback` can rerun the very code that moved the element
+   * while it is still on the stack: infinite recursion (a real bug this hit
+   * once). So such elements move `this` only through here, never a raw
+   * `appendChild`/`insertBefore`, and their connected/disconnected callbacks
+   * return early while `_isMovingSelf` is true.
+   */
+  protected _moveSelfTo(newParent: Node): void {
+    this._movingSelf = true;
+    try {
+      newParent.appendChild(this);
+    } finally {
+      this._movingSelf = false;
+    }
+  }
+
+  /** Runs `callback` once the document has finished parsing (never, if it already has — call sites handle that case directly). */
+  protected afterParse(callback: () => void): void {
+    if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', callback, { once: true });
+  }
 
   /**
    * Adds a listener and tracks it for automatic removal on the next render

@@ -156,6 +156,17 @@ export abstract class A11yFieldElement<V = string> extends A11yWrapperElement im
     setTimeout(() => this._binding?.reset());
   }
 
+  /**
+   * The host was disabled or enabled through a `<fieldset disabled>` ancestor,
+   * which changes nothing this element watches. A disabled control counts as
+   * valid: re-validate, so its error hides while it's disabled and comes back
+   * (with the host's validity) once it's enabled. Doesn't change whether
+   * errors are shown.
+   */
+  formDisabledCallback(_disabled: boolean): void {
+    this._binding?.validate();
+  }
+
   override disconnectedCallback(): void {
     super.disconnectedCallback();
     this._binding?.destroy();

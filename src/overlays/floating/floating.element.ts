@@ -5,6 +5,7 @@ import {
   emitOverlayOpen,
   forgetPortalOrigin,
   recordPortalOrigin,
+  isInsideOverlayOpenedAfter,
   registerOpenOverlay,
   unregisterOpenOverlay,
 } from '../../core/overlay-registry.js';
@@ -84,7 +85,7 @@ interface ControllableOverlay extends HTMLElement {
  *
  * Reparenting `this` re-runs the connected/disconnected callbacks; moves go
  * through `_moveSelfTo()`, which suppresses that churn — see
- * `A11yOverlayElement`'s class doc.
+ * `A11yElement._moveSelfTo()`.
  */
 export class FloatingElement extends A11yElement {
   static get observedAttributes(): string[] {
@@ -107,7 +108,6 @@ export class FloatingElement extends A11yElement {
   /** Called when the panel collapses, and when the element is dismissed — both, in that order, when dismissing it expanded. */
   declare onClose?: (reason: FloatingCloseReason) => void;
 
-  private _internalMove = false;
   private _stack: HTMLElement | null = null;
   private _ownsRole = false;
 
@@ -130,6 +130,12 @@ export class FloatingElement extends A11yElement {
   private _isExpanded = false;
   private _focusTrap: FocusTrapHelper | null = null;
   private _outsideClickTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Whether the click going on started in an overlay opened from the panel (read in the capture phase). */
+  private _clickInLaterOverlay = false;
+  /** The `<html>` given the no-op click listener, kept to remove it from the same element. */
+  private _tapTargetRoot: HTMLElement | null = null;
+  /** Per instance: a shared function would be added once, and the first panel to collapse would remove it for all. */
+  private _noopClick = (): void => {};
   private _cancelPanelHide: (() => void) | null = null;
   private _registryHandle = { close: (): void => this.collapse() };
   private _onLauncherClick = (): void => this.toggle();
@@ -178,7 +184,7 @@ export class FloatingElement extends A11yElement {
   }
 
   override connectedCallback(): void {
-    if (this._internalMove) return;
+    if (this._isMovingSelf) return;
     this._initConnect();
     this._connected = true;
     const origin = this.parentNode;
@@ -190,7 +196,7 @@ export class FloatingElement extends A11yElement {
     // Upgraded mid-parse (define script loaded synchronously ahead of the
     // markup): wait for the children — and a `controls` target authored
     // after this element — before wrapping/wiring them.
-    if (doc.readyState === 'loading') this._afterParse(() => this._setUp());
+    if (doc.readyState === 'loading') this.afterParse(() => this._setUp());
     else this._setUp();
   }
 
@@ -202,7 +208,7 @@ export class FloatingElement extends A11yElement {
   }
 
   override disconnectedCallback(): void {
-    if (this._internalMove) return;
+    if (this._isMovingSelf) return;
     this._stopDismissWait();
     this._collapseNow({ restoreFocus: false });
     this._unbindControls();
@@ -306,15 +312,6 @@ export class FloatingElement extends A11yElement {
 
   // --- placement & stacking ---
 
-  private _moveSelfTo(newParent: Node): void {
-    this._internalMove = true;
-    try {
-      newParent.appendChild(this);
-    } finally {
-      this._internalMove = false;
-    }
-  }
-
   private _moveToStack(): void {
     const position = this.position;
     if (this._stack?.dataset.position === position && this.parentNode === this._stack) return;
@@ -335,10 +332,6 @@ export class FloatingElement extends A11yElement {
 
   private _removeStackIfEmpty(): void {
     if (this._stack && this._stack.childElementCount === 0) this._stack.remove();
-  }
-
-  private _afterParse(callback: () => void): void {
-    if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', callback, { once: true });
   }
 
   // --- host role ---
@@ -542,8 +535,14 @@ export class FloatingElement extends A11yElement {
     // Deferred so the click that expanded the panel doesn't collapse it.
     this._outsideClickTimer = setTimeout(() => {
       this._outsideClickTimer = null;
+      doc.addEventListener('click', this._onClickCapture, true);
       doc.addEventListener('click', this._onOutsideClick);
     }, 0);
+    // WebKit with a touch screen (iOS Safari, Linux WebKit) fires no `click` for a tap
+    // unless the element tapped or one of its parents has a click listener: one on
+    // `document` doesn't count. On <html>, not <body>: a tap below a short <body> lands on <html>.
+    this._tapTargetRoot = doc.documentElement;
+    this._tapTargetRoot.addEventListener('click', this._noopClick);
 
     registerOpenOverlay(this._registryHandle);
     emitOverlayOpen('a11y-floating', { element: this });
@@ -562,7 +561,11 @@ export class FloatingElement extends A11yElement {
     doc.removeEventListener('keydown', this._onKeyDown);
     if (this._outsideClickTimer) clearTimeout(this._outsideClickTimer);
     this._outsideClickTimer = null;
+    doc.removeEventListener('click', this._onClickCapture, true);
     doc.removeEventListener('click', this._onOutsideClick);
+    this._clickInLaterOverlay = false;
+    this._tapTargetRoot?.removeEventListener('click', this._noopClick);
+    this._tapTargetRoot = null;
 
     this._launcher?.setAttribute('aria-expanded', 'false');
     if (restoreFocus && hadFocus) this._launcher?.focus();
@@ -607,8 +610,24 @@ export class FloatingElement extends A11yElement {
     this.collapse();
   };
 
+  /**
+   * Capture phase, before the click's own handlers: a menu item's handler
+   * closes its dropdown, after which the dropdown no longer counts as opened
+   * from the panel.
+   */
+  private _onClickCapture = (e: MouseEvent): void => {
+    this._clickInLaterOverlay = isInsideOverlayOpenedAfter(this._registryHandle, e.target as Node);
+  };
+
+  /**
+   * Bubble phase, so a click whose propagation the page stops doesn't collapse
+   * the panel. A click in an overlay opened from the panel (a dropdown, a
+   * popover: they live on `<body>`) isn't outside it.
+   */
   private _onOutsideClick = (e: MouseEvent): void => {
-    if (!this.contains(e.target as Node)) this.collapse();
+    const inLaterOverlay = this._clickInLaterOverlay;
+    this._clickInLaterOverlay = false;
+    if (!inLaterOverlay && !this.contains(e.target as Node)) this.collapse();
   };
 
   // --- dismiss ---

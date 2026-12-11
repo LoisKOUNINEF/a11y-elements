@@ -88,6 +88,12 @@ export class FileInputElement extends A11yFieldElement<File[]> {
     this._afterSilentChange(control);
   }
 
+  /** Also re-syncs, so the remove buttons follow the fieldset's disabled state. */
+  override formDisabledCallback(disabled: boolean): void {
+    super.formDisabledCallback(disabled);
+    if (this._connected) this._sync();
+  }
+
   override formResetCallback(): void {
     super.formResetCallback();
     // The form empties `input.files` itself; only this element's copy is left.

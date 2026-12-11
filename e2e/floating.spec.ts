@@ -121,3 +121,44 @@ test.describe('a11y-floating', () => {
     await expect(el).not.toHaveClass(/a11y-floating--scrolled-away/);
   });
 });
+
+test.describe('a11y-floating panel with a dropdown inside', () => {
+  const markup = `<a11y-floating expandable label="Help"><h2>Help</h2><button id="d-trigger">Actions</button>
+    <a11y-dropdown id="d" anchor="d-trigger"><button role="menuitem">Edit</button></a11y-dropdown></a11y-floating>`;
+
+  test('a click on a dropdown item keeps the panel expanded', async ({ page }) => {
+    await setUp(page, markup);
+    await page.locator('.a11y-floating-launcher').click();
+    await page.locator('#d-trigger').click();
+    await expect(page.getByRole('menuitem', { name: 'Edit' })).toBeVisible();
+    await page.getByRole('menuitem', { name: 'Edit' }).click();
+    await expect(page.getByRole('menuitem', { name: 'Edit' })).toBeHidden();
+    await expect(page.locator('.a11y-floating-launcher')).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.locator('.a11y-floating-panel')).toBeVisible();
+  });
+
+  test('Escape closes the dropdown first, then the panel', async ({ page }) => {
+    await setUp(page, markup);
+    await page.locator('.a11y-floating-launcher').click();
+    await page.locator('#d-trigger').click();
+    await expect(page.getByRole('menuitem', { name: 'Edit' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menuitem', { name: 'Edit' })).toBeHidden();
+    await expect(page.locator('.a11y-floating-panel')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.a11y-floating-panel')).toBeHidden();
+  });
+});
+
+test.describe('a11y-floating panel on a touch screen', () => {
+  test.use({ hasTouch: true, isMobile: false, viewport: { width: 390, height: 700 } });
+
+  test('a tap on empty page space collapses the panel', async ({ page }) => {
+    await setUp(page, `<a11y-floating expandable label="Help" position="top-right"><h2>Help</h2><p>Hi</p></a11y-floating>`);
+    await page.locator('.a11y-floating-launcher').tap();
+    await expect(page.locator('.a11y-floating-panel')).toBeVisible();
+    await page.waitForTimeout(50); // the outside-click listener is bound on the next tick
+    await page.touchscreen.tap(10, 650);
+    await expect(page.locator('.a11y-floating-panel')).toBeHidden();
+  });
+});

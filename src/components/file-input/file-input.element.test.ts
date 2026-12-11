@@ -417,6 +417,21 @@ describe('a11y-file-input', () => {
     expect(input.hasAttribute('aria-invalid')).toBe(false);
   });
 
+  it('formDisabledCallback re-syncs the remove buttons with a fieldset ancestor', () => {
+    const { el, form, input } = mount();
+    const fieldset = document.createElement('fieldset');
+    form.append(fieldset);
+    fieldset.append(el);
+    pick(input, [file('a.pdf')]);
+    const remove = () => el.querySelector<HTMLButtonElement>('.a11y-file-input__remove')!;
+    fieldset.disabled = true;
+    el.formDisabledCallback(true); // what the browser calls; jsdom doesn't for a fieldset
+    expect(remove().hasAttribute('disabled')).toBe(true);
+    fieldset.disabled = false;
+    el.formDisabledCallback(false);
+    expect(remove().hasAttribute('disabled')).toBe(false);
+  });
+
   it('relabels its generated text from attributes and setStrings()', () => {
     const { el, input } = mount();
     pick(input, [file('a.pdf')]);

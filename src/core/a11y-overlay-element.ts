@@ -40,16 +40,10 @@ import { doc } from './safe-dom.js';
  * along with the subtree it was authored in.
  *
  * **Reparenting `this`** (modal/anchored overlays move `this` into
- * wrapper/backdrop chrome they build): moving an already-connected custom
- * element to a *different* parent — even one that's also already connected —
- * still fires `disconnectedCallback` then `connectedCallback` again (the DOM
- * spec's insertion algorithm removes-then-inserts when a node already has a
- * parent; this is not specific to jsdom). Left unguarded, that nested
- * `connectedCallback` calls `_show()` again while the outer `_show()` call
- * that triggered the move is still on the stack — infinite recursion (a real
- * bug this hit once). Subclasses must move `this` via `_moveSelfTo()` below,
- * never a raw `appendChild`/`insertBefore` — it suppresses exactly that
- * reentrant churn.
+ * wrapper/backdrop chrome they build): subclasses must move `this` via
+ * `_moveSelfTo()`, never a raw `appendChild`/`insertBefore`. Unguarded, the
+ * connectedCallback the move refires would call `_show()` again while the
+ * outer `_show()` is still on the stack. See `A11yElement._moveSelfTo()`.
  */
 export abstract class A11yOverlayElement extends A11yElement {
   static get observedAttributes(): string[] {
@@ -63,7 +57,6 @@ export abstract class A11yOverlayElement extends A11yElement {
    * `this` detached instead of moving it back to `document.body`.
    */
   protected _detaching = false;
-  private _internalMove = false;
   /** Why the current close happened, reported by `_onHidden()` — see `close()`. */
   protected _closeReason: OverlayCloseReason = 'api';
 
@@ -76,7 +69,7 @@ export abstract class A11yOverlayElement extends A11yElement {
   }
 
   override connectedCallback(): void {
-    if (this._internalMove) return; // reparented by our own _moveSelfTo() — not a real connect event
+    if (this._isMovingSelf) return; // reparented by our own _moveSelfTo() — not a real connect event
     this._initConnect();
     this._connected = true;
     this._portalToBody();
@@ -91,7 +84,7 @@ export abstract class A11yOverlayElement extends A11yElement {
   }
 
   override disconnectedCallback(): void {
-    if (this._internalMove) return; // reparented by our own _moveSelfTo() — not a real disconnect event
+    if (this._isMovingSelf) return; // reparented by our own _moveSelfTo() — not a real disconnect event
     if (this._isShowing) {
       this._closeReason = 'removed';
       this._detaching = true;
@@ -126,11 +119,6 @@ export abstract class A11yOverlayElement extends A11yElement {
   /** Called for every observed attribute other than `open` that changes while connected. */
   protected onAttributeChanged?(name: string): void;
 
-  /** Runs `callback` once the document has finished parsing (never, if it already has — call sites handle that case directly). */
-  protected afterParse(callback: () => void): void {
-    if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', callback, { once: true });
-  }
-
   private _showIfStillOpen(): void {
     if (this._connected && this.open && !this._isShowing) this._show();
   }
@@ -158,22 +146,14 @@ export abstract class A11yOverlayElement extends A11yElement {
   }
 
   /**
-   * Moves `this` to be the last child of `newParent`, suppressing the
-   * connected/disconnected lifecycle churn that a plain `appendChild` would
-   * trigger (see the class doc). Use this — never a raw `appendChild`/
-   * `insertBefore` on `this` — anywhere a subclass reparents itself while
-   * building or tearing down wrapper/backdrop chrome.
+   * `A11yElement._moveSelfTo()`, which every reparenting of `this` while
+   * building or tearing down wrapper/backdrop chrome must go through.
    */
-  protected _moveSelfTo(newParent: Node): void {
+  protected override _moveSelfTo(newParent: Node): void {
     // Moving into its open chrome (or back to <body>): drop any `inert` a modal
     // opened earlier put on this element while it sat closed in <body>.
     releaseInert(this);
-    this._internalMove = true;
-    try {
-      newParent.appendChild(this);
-    } finally {
-      this._internalMove = false;
-    }
+    super._moveSelfTo(newParent);
   }
 
   /** Build/animate in whatever DOM this overlay needs, then call `_onShown()`. */

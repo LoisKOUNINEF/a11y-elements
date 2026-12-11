@@ -6,6 +6,17 @@
 
 - `<a11y-tree>`: `selection="multiple"`: Ctrl/Cmd+A, when every visible item is already selected, unselects every key (items in closed groups too), fires `a11y-tree-change` and announces "0 selected". It used to do nothing.
 
+- Popover, dropdown, tooltip and context menu sit exactly `offset` away from their anchor and from the viewport edge. Their size was measured during the opening animation, at 97% scale, so they ended up a few pixels off. The position now uses the untransformed size.
+
+- `<a11y-input>`, `<a11y-textarea>` and `<a11y-file-input>` follow a `<fieldset disabled>` ancestor being disabled or enabled again (`formDisabledCallback()`):
+  - Their error hides while the field is disabled and comes back once it's enabled. An error shown before stayed on the disabled field.
+  - Once enabled, an invalid field is invalid again: the host's `:invalid` and `validity` said valid until the next edit, blur or submit when the field was blurred while disabled (submitting was still blocked).
+  - `<a11y-file-input>`'s Remove buttons work again once enabled. Re-synced while the fieldset was disabled, they could stay disabled.
+
+- `<a11y-floating expandable>`: a click inside a dropdown or popover opened from the panel, such as on a menu item, no longer collapses the panel as an outside click.
+
+- `<a11y-floating expandable>`: in WebKit on a touch screen (iOS Safari, Linux WebKit), a tap on empty page space now collapses the panel, as it does for the other overlays. While the panel is expanded, `<html>` has an empty click listener.
+
 ## 1.2.1
 
 ### Fixes

@@ -140,6 +140,23 @@ describe('a11y-input', () => {
     expect(states(el)).toEqual([]);
   });
 
+  it('formDisabledCallback re-validates: the error hides while a fieldset disables it, and comes back', () => {
+    const { el, form, input } = mount();
+    const fieldset = document.createElement('fieldset');
+    form.append(fieldset);
+    fieldset.append(el);
+    el.reportValidity();
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    fieldset.disabled = true;
+    el.formDisabledCallback(true); // what the browser calls; jsdom doesn't for a fieldset
+    expect(input.hasAttribute('aria-invalid')).toBe(false);
+    expect(el.querySelector('a11y-error')!.textContent).toBe('');
+    fieldset.disabled = false;
+    el.formDisabledCallback(false);
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(el.validity.valid).toBe(false);
+  });
+
   it('re-links parts added later', async () => {
     const { el, input } = mount('<input>');
     const hint = document.createElement('a11y-hint');

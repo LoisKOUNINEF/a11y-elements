@@ -30,6 +30,15 @@ async function setUp(page: Page, attrs = '', markup = MARKUP): Promise<void> {
   await page.waitForFunction(() => document.querySelector('[role="tree"]'));
 }
 
+/** Loads the page and puts `html` in `<body>` as is. */
+async function setUpHtml(page: Page, html: string): Promise<void> {
+  await page.goto('/e2e/page.html');
+  await page.waitForFunction(() => !!customElements.get('a11y-tree'));
+  await page.evaluate((markup) => {
+    document.body.innerHTML = markup;
+  }, html);
+}
+
 const item = (page: Page, key: string) => page.locator(`[data-tree-item="${key}"]`);
 const focusKey = (page: Page) => page.evaluate(() => document.activeElement?.getAttribute('data-tree-item') ?? null);
 const selectedKeys = (page: Page) => page.evaluate(() => (document.querySelector('a11y-tree') as HTMLElement & { selectedKeys: string[] }).selectedKeys);
@@ -67,8 +76,8 @@ test.describe('a11y-tree', () => {
     await expect(page.locator('[data-tree-item][tabindex="0"]')).toHaveCount(1);
   });
 
-  test('Right and Left swap in right-to-left text', async ({ page }) => {
-    await setUp(page, 'dir="rtl"');
+  test('Right and Left swap in right-to-left text, inherited from an ancestor', async ({ page }) => {
+    await setUpHtml(page, `<div dir="rtl"><a11y-tree label="Food">${MARKUP}</a11y-tree></div>`);
     await focusItem(page, 'vegetables');
     await page.keyboard.press('ArrowLeft');
     await expect(item(page, 'vegetables')).toHaveAttribute('aria-expanded', 'true');
@@ -183,5 +192,75 @@ test.describe('a11y-tree', () => {
     await page.evaluate(() => document.querySelector('[data-tree-item="apple"]')!.remove());
     await expect.poll(() => focusKey(page)).toBe('fruits');
     await expect(item(page, 'fruits')).toHaveAttribute('tabindex', '0');
+  });
+});
+
+test.describe('a11y-tree: Tab, lazy children, toggle, shadow DOM', () => {
+  const TREE = `<a11y-tree label="Food"><ul>
+    <li data-tree-item="fruits" data-tree-expanded><span data-tree-label><span data-tree-toggle></span>Fruits</span>
+      <ul data-tree-group>
+        <li data-tree-item="apple"><span data-tree-label>Apple</span></li>
+        <li data-tree-item="cherry"><span data-tree-label>Cherry</span></li>
+      </ul></li>
+    <li data-tree-item="grains" data-tree-parent><span data-tree-label><span data-tree-toggle></span>Grains</span></li>
+  </ul></a11y-tree>`;
+
+  /** The focused item's key, looking through shadow roots. */
+  const focusedKey = (page: Page) =>
+    page.evaluate(() => {
+      let active = document.activeElement;
+      while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+      return active?.getAttribute('data-tree-item') ?? null;
+    });
+
+  test('one Tab stop, arrows, typeahead and a lazy parent with real keys', async ({ page }) => {
+    // Text inputs: Safari's Tab skips buttons by default.
+    await setUpHtml(page, `<input id="before" aria-label="Before">${TREE}<input id="after" aria-label="After">`);
+    await page.evaluate(() => {
+      document.querySelector('a11y-tree')!.onToggle = (item, expanded) => {
+        if (expanded && !item.querySelector('[data-tree-group]')) {
+          item.insertAdjacentHTML('beforeend', '<ul data-tree-group><li data-tree-item="rice"><span data-tree-label>Rice</span></li></ul>');
+        }
+      };
+    });
+    await page.locator('#before').focus();
+    await page.keyboard.press('Tab');
+    expect(await focusedKey(page)).toBe('fruits');
+    await page.keyboard.press('ArrowDown');
+    expect(await focusedKey(page)).toBe('apple');
+    await page.keyboard.press('c');
+    expect(await focusedKey(page)).toBe('cherry');
+    await page.keyboard.press('End');
+    await page.keyboard.press('ArrowRight');
+    await expect(page.locator('[data-tree-item="grains"]')).toHaveAttribute('aria-expanded', 'true');
+    await page.keyboard.press('ArrowRight');
+    expect(await focusedKey(page)).toBe('rice');
+    await page.keyboard.press('Tab');
+    expect(await page.evaluate(() => document.activeElement?.id)).toBe('after');
+    await page.keyboard.press('Shift+Tab');
+    expect(await focusedKey(page)).toBe('rice');
+  });
+
+  test('a click on the toggle closes the parent and keeps focus on the item', async ({ page }) => {
+    await setUpHtml(page, TREE);
+    await page.locator('[data-tree-item="fruits"] > [data-tree-label] > [data-tree-toggle]').click();
+    await expect(page.locator('[data-tree-item="fruits"]')).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.locator('[data-tree-item="apple"]')).toBeHidden();
+    expect(await focusedKey(page)).toBe('fruits');
+  });
+
+  test('works inside an open shadow root: Tab, arrows, typeahead, removal', async ({ page }) => {
+    await setUpHtml(page, '<input id="before" aria-label="Before"><div id="host"></div>');
+    await page.evaluate((markup) => {
+      document.querySelector('#host')!.attachShadow({ mode: 'open' }).innerHTML = markup;
+    }, TREE);
+    await page.locator('#before').focus();
+    await page.keyboard.press('Tab');
+    expect(await focusedKey(page)).toBe('fruits');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('c');
+    expect(await focusedKey(page)).toBe('cherry');
+    await page.evaluate(() => document.querySelector('#host')!.shadowRoot!.querySelector('[data-tree-item="cherry"]')!.remove());
+    await expect.poll(() => focusedKey(page)).toBe('fruits');
   });
 });

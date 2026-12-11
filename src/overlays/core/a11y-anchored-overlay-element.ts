@@ -28,6 +28,30 @@ export type AnchoredPlacement = AnchoredSide | `${AnchoredSide}-${AnchoredAlign}
  * already framework-free hand-rolled DOM/geometry code with nothing to do
  * with the old base classes.
  */
+/**
+ * The element's size without its CSS transform. The wrapper opens from
+ * `scale(var(--a11y-anchored-overlay-initial-scale, 0.97))`, which shrinks
+ * `getBoundingClientRect()` until the animation ends: positioning from that
+ * left the overlay a few pixels off once fully shown.
+ */
+function untransformedSize(el: Element): { width: number; height: number } {
+  const rect = el.getBoundingClientRect();
+  const [scaleX, scaleY] = scaleOf(getComputedStyle(el).transform);
+  return { width: rect.width / scaleX, height: rect.height / scaleY };
+}
+
+/** The x and y scale of a computed `transform` (`none`, `matrix()` or `matrix3d()`); 1 for anything unreadable. */
+function scaleOf(transform: string | undefined): [number, number] {
+  const match = /^matrix(3d)?\(([^)]*)\)$/.exec(transform ?? '');
+  if (!match) return [1, 1];
+  const m = match[2]!.split(',').map(Number);
+  const [x, y] = match[1]
+    ? [Math.hypot(m[0]!, m[1]!, m[2]!), Math.hypot(m[4]!, m[5]!, m[6]!)]
+    : [Math.hypot(m[0]!, m[1]!), Math.hypot(m[2]!, m[3]!)];
+  const usable = (n: number): number => (Number.isFinite(n) && n > 0 ? n : 1);
+  return [usable(x), usable(y)];
+}
+
 export abstract class A11yAnchoredOverlayElement extends A11yOverlayElement {
   static override get observedAttributes(): string[] {
     return ['open', 'anchor', 'placement', 'offset'];
@@ -224,7 +248,7 @@ export abstract class A11yAnchoredOverlayElement extends A11yOverlayElement {
     const anchorRect = this._getAnchorRect();
     if (!anchorRect || !this._wrapper) return;
 
-    const wrapperRect = this._wrapper.getBoundingClientRect();
+    const wrapperRect = untransformedSize(this._wrapper);
     const viewportWidth = doc.documentElement.clientWidth;
     const viewportHeight = doc.documentElement.clientHeight;
 
@@ -242,7 +266,7 @@ export abstract class A11yAnchoredOverlayElement extends A11yOverlayElement {
 
   private _computePosition(
     anchorRect: DOMRect,
-    wrapperRect: DOMRect,
+    wrapperRect: { width: number; height: number },
     viewportWidth: number,
     viewportHeight: number,
   ): { placement: string; top: number; left: number } {

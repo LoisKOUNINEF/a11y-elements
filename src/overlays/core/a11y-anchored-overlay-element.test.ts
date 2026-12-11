@@ -82,6 +82,43 @@ describe('A11yAnchoredOverlayElement', () => {
     expect(document.querySelector('.a11y-anchored-overlay-wrapper')!.getAttribute('data-placement')).toBe('top');
   });
 
+  it('measures the wrapper without its transform: the opening scale(0.97) does not shrink it', () => {
+    // A 100x50 wrapper at scale(0.97): getBoundingClientRect() reports 97x48.5 until the animation ends.
+    stubRect(anchor, { top: 780, left: 940, right: 1000, bottom: 795, width: 60, height: 15 });
+    const el = mount();
+    el.open = true;
+    const wrapper = el.closest<HTMLElement>('.a11y-anchored-overlay-wrapper')!;
+    stubRect(wrapper, { width: 97, height: 48.5 });
+    const real = window.getComputedStyle;
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((target, pseudo) =>
+      target === wrapper ? ({ transform: 'matrix(0.97, 0, 0, 0.97, 0, 0)' } as CSSStyleDeclaration) : real(target, pseudo),
+    );
+    el.updatePosition();
+
+    expect(wrapper.getAttribute('data-placement')).toBe('top');
+    expect(wrapper.style.top).toBe(`${780 - 8 - 50}px`);
+    expect(wrapper.style.left).toBe(`${1000 - 100 - 8}px`); // clamped to the viewport, offset kept
+  });
+
+  it('reads 3D and absent transforms too', () => {
+    stubRect(anchor, { top: 100, left: 940, right: 1000, bottom: 130, width: 60, height: 30 });
+    const el = mount();
+    el.open = true;
+    const wrapper = el.closest<HTMLElement>('.a11y-anchored-overlay-wrapper')!;
+    stubRect(wrapper, { width: 50, height: 25 });
+    const real = window.getComputedStyle;
+    let transform = 'matrix3d(0.5, 0, 0, 0, 0, 0.5, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)';
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((target, pseudo) =>
+      target === wrapper ? ({ transform } as CSSStyleDeclaration) : real(target, pseudo),
+    );
+    el.updatePosition();
+    expect(wrapper.style.left).toBe(`${1000 - 100 - 8}px`); // 50 / 0.5
+
+    transform = 'none';
+    el.updatePosition();
+    expect(wrapper.style.left).toBe(`${1000 - 50 - 8}px`);
+  });
+
   it('closes on Escape when not trapping focus', () => {
     const el = mount();
     el.open = true;

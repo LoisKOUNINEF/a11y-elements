@@ -623,6 +623,15 @@ a11y-input:state(dirty) { … }                          /* edited at least once
 
 Where `:state()` isn't supported, style `input[aria-invalid="true"]` instead.
 
+**Disabled fields.** Inside a `<fieldset disabled>`, the host matches `:disabled` too, natively, so the label and hints can follow the input:
+
+```css
+a11y-input:disabled > a11y-label,
+a11y-input:disabled > a11y-hint { opacity: 0.6; }
+```
+
+A disabled field counts as valid: its error hides while the fieldset is disabled and comes back once it's enabled. This works the same on `<a11y-textarea>` and `<a11y-file-input>`.
+
 Checkbox, radio, range, color, file, hidden and button inputs are left alone: use `<a11y-checkbox>`, `<a11y-checkbox-group>`, `<a11y-radio-group>`, … for those.
 
 | Name | Kind | Default | Description |

@@ -423,6 +423,80 @@ describe('a11y-floating — expandable mode', () => {
     expect(onClose).toHaveBeenCalledWith('collapse');
   });
 
+  it('keeps a click listener on <html> while expanded, so WebKit fires click for a tap on empty space', () => {
+    const add = vi.spyOn(document.documentElement, 'addEventListener');
+    const remove = vi.spyOn(document.documentElement, 'removeEventListener');
+    const clickListeners = (spy: typeof add) => spy.mock.calls.filter(([type]) => type === 'click').map(([, fn]) => fn);
+    try {
+      const first = mountExpandable();
+      const second = mountExpandable();
+      first.expand();
+      second.expand();
+      const [firstFn, secondFn] = clickListeners(add);
+      expect(clickListeners(add)).toHaveLength(2);
+      expect(firstFn).not.toBe(secondFn); // one each: collapsing one leaves the other's in place
+      first.collapse();
+      expect(clickListeners(remove)).toEqual([firstFn]);
+      second.collapse();
+      expect(clickListeners(remove)).toEqual([firstFn, secondFn]);
+    } finally {
+      add.mockRestore();
+      remove.mockRestore();
+    }
+  });
+
+  describe('with a dropdown opened from the panel', () => {
+    type Openable = HTMLElement & { open: boolean };
+    function mountWithDropdown(): { el: FloatingElement; dropdown: Openable } {
+      const el = mount(
+        { expandable: '', label: 'Help' },
+        `<h2>Help</h2><button id="d-trigger">Actions</button>
+         <a11y-dropdown id="d" anchor="d-trigger"><button role="menuitem">Edit</button></a11y-dropdown>`,
+      );
+      return { el, dropdown: document.getElementById('d') as Openable };
+    }
+
+    it('a click on one of its items does not collapse the panel', () => {
+      vi.useFakeTimers();
+      try {
+        const { el, dropdown } = mountWithDropdown();
+        el.expand();
+        vi.advanceTimersByTime(0); // the outside-click listener is bound on the next tick
+        dropdown.open = true;
+        vi.advanceTimersByTime(0);
+        dropdown.querySelector<HTMLElement>('[role="menuitem"]')!.click();
+        expect(dropdown.open).toBe(false);
+        expect(el.expanded).toBe(true);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('Escape closes the dropdown first, then the panel', () => {
+      const { el, dropdown } = mountWithDropdown();
+      el.expand();
+      dropdown.open = true;
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      expect(dropdown.open).toBe(false);
+      expect(el.expanded).toBe(true);
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      expect(el.expanded).toBe(false);
+    });
+  });
+
+  it('a click outside whose propagation the page stops leaves the panel expanded', async () => {
+    const outside = document.createElement('button');
+    outside.addEventListener('click', (e) => e.stopPropagation());
+    document.body.appendChild(outside);
+    const el = mountExpandable();
+    el.expand();
+    await flush();
+    outside.click();
+    expect(el.expanded).toBe(true);
+    document.body.click();
+    expect(el.expanded).toBe(false);
+  });
+
   it('expanding again before the panel finished hiding keeps it shown', () => {
     const el = mountExpandable();
     const panel = el.querySelector<HTMLElement>('.a11y-floating-panel')!;

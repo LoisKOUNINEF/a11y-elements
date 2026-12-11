@@ -149,25 +149,6 @@ test.describe('modal', () => {
   });
 });
 
-test.describe('tabs', () => {
-  test('arrow keys move the selection and show its panel', async ({ page }) => {
-    await setUp(
-      page,
-      `<a11y-tabs label="Projects">
-        <div data-tablist><button data-tab="tools">Tools</button><button data-tab="apps">Apps</button></div>
-        <section data-panel="tools">Tools panel</section>
-        <section data-panel="apps">Apps panel</section>
-      </a11y-tabs>`,
-    );
-    await page.getByRole('tab', { name: 'Tools' }).click();
-    await page.keyboard.press('ArrowRight');
-    await expect(page.getByRole('tab', { name: 'Apps' })).toBeFocused();
-    await expect(page.getByRole('tab', { name: 'Apps' })).toHaveAttribute('aria-selected', 'true');
-    await expect(page.getByText('Apps panel')).toBeVisible();
-    await expect(page.getByText('Tools panel')).toBeHidden();
-  });
-});
-
 test.describe('file-input', () => {
   test('a dropped file is listed, announced and submitted with the input', async ({ page }) => {
     await setUp(

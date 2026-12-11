@@ -163,7 +163,7 @@ describe('a11y-file-input', () => {
     expect(names(el)).toEqual(['a.pdf', 'b.pdf', 'c.pdf']);
     expect([...input.files!].map((f) => f.name)).toEqual(['a.pdf', 'b.pdf', 'c.pdf']);
     expect(listed(el)).toEqual(['a.pdf', 'b.pdf', 'c.pdf']);
-    expect(await announced(el)).toBe('c.pdf added');
+    expect(await announced(el)).toBe('c.pdf added. b.pdf is already in the list');
   });
 
   it('replaces the file without `multiple`', () => {
@@ -475,6 +475,15 @@ describe('a11y-file-input', () => {
     await flush();
     expect(el.lastElementChild?.className).toBe('a11y-file-input__status');
     expect(error.nextElementSibling?.className).toBe('a11y-file-input__rejected');
+  });
+
+  it('announces a file it skips because it is already in the list', async () => {
+    const { el } = mount();
+    drop(el, [file('a.pdf')]);
+    await announced(el);
+    drop(el, [file('a.pdf')]);
+    expect(names(el)).toEqual(['a.pdf']);
+    expect(await announced(el)).toBe('a.pdf is already in the list');
   });
 });
 

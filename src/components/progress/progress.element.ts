@@ -1,4 +1,5 @@
 import { A11yElement } from '../../core/a11y-element.js';
+import { takeHostLabel } from '../../core/wrapper-parts.js';
 import { getString } from '../../core/strings.js';
 import { h, setAttrs } from '../../core/dom.js';
 import { nextId } from '../../core/ids.js';
@@ -42,6 +43,9 @@ export class ProgressElement extends A11yElement {
     this.setAttribute('max', String(v));
   }
 
+  /** The host's `aria-label`, moved onto the `<progress>` (see `takeHostLabel()`). */
+  private _ariaLabel: string | null = null;
+
   protected override onBeforeRender(): void {
     this.classList.add('a11y-progress');
   }
@@ -53,7 +57,8 @@ export class ProgressElement extends A11yElement {
   protected override render(): Node[] {
     const { value, max } = this;
     const label = this.optionalStringAttr('label');
-    const ariaLabel = this.optionalStringAttr('aria-label');
+    this._ariaLabel = takeHostLabel(this, this._ariaLabel);
+    const ariaLabel = this._ariaLabel;
 
     setAttrs(this._bar, {
       value,

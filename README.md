@@ -226,6 +226,7 @@ setStrings({
 | `selectedFiles` | `Selected files` | the name of `<a11y-file-input>`'s file list | — |
 | `remove` / `removeFile` | `Remove` / `Remove {name}` | the visible text / accessible name of each remove button of `<a11y-file-input>` | — |
 | `fileAdded` / `filesAdded` | `{name} added` / `{count} files added` | what `<a11y-file-input>` announces after a pick or a drop | — |
+| `fileAlreadyAdded` | `{name} is already in the list` | what `<a11y-file-input>` announces for a picked or dropped file it already lists (same name, size, type and date) | — |
 | `fileRemoved` | `{name} removed` | what `<a11y-file-input>` announces after a removal | — |
 | `fileTypeRejected` | `{name} wasn’t added: this type of file isn’t allowed` | a file `accept` rules out | `type-rejected-message` |
 | `fileSizeRejected` | `{name} wasn’t added: it’s larger than {maxSize}` | a file over `max-size` | `size-rejected-message` |
@@ -353,6 +354,17 @@ Wraps a real `<input type="checkbox">` in a `<label>` with a visible label text.
 </a11y-checkbox>
 ```
 
+For a label with links or other markup, wrap the input in your own `<label>` inside the element, with the text in `<span class="a11y-checkbox__label">`. The element uses your label instead of adding its own, and styles it the same way:
+
+```html
+<a11y-checkbox>
+    <label>
+        <input type="checkbox" name="terms" required>
+        <span class="a11y-checkbox__label">I accept the <a href="/terms">terms</a></span>
+    </label>
+</a11y-checkbox>
+```
+
 ```ts
 import 'a11y-elements/components/checkbox';
 import type { CheckboxElement } from 'a11y-elements/components/checkbox/element';
@@ -415,7 +427,7 @@ group.onChange = (values) => console.log('toppings:', values);
 | Name | Kind | Default | Description |
 | --- | --- | --- | --- |
 | `legend` | attribute | — | Visible group label. |
-| `aria-label` | attribute | — | Group name when there's no `legend`. |
+| `aria-label` | attribute | — | Group name when there's no `legend`. Moved onto the `<fieldset>`: the host has no role, so it may not carry a name. Set it again to change it, or to `""` to remove it. |
 | `disabled` | attribute | absent | Disables every option (through the fieldset). |
 | `select-all` | attribute | absent | Adds the "Select all" checkbox after the legend. |
 | `select-all-label` | attribute | `Select all` | Its text; also `setStrings({ selectAll })`. |
@@ -530,7 +542,7 @@ The hint and error use the [shared field variables](#a11y-input).
 
 ### `a11y-focusable`
 
-Makes a non-button element behave like a button: `role="button"`, `tabindex="0"` (unless you set your own), and Enter/Space on the element itself fire a real `click`, so one `click` listener covers mouse and keyboard. Keys pressed in a control nested inside are left to that control, and nothing fires while `aria-disabled="true"`. Prefer a real `<button>` whenever you can.
+Makes a non-button element behave like a button: `role="button"`, `tabindex="0"` (unless you set your own), and Enter/Space on the element itself fire a real `click`, so one `click` listener covers mouse and keyboard. Keys pressed in a control nested inside are left to that control, and nothing fires while `aria-disabled="true"`: no `click` from the keyboard or the pointer. Prefer a real `<button>` whenever you can.
 
 It's for **actions**. Cards that go to another page should use [`<a11y-card-link>`](#a11y-card-link) or a plain `<a href>`: a button role, Space activation and no `href` mislead screen-reader users and break "Open in new tab".
 
@@ -542,7 +554,7 @@ It's for **actions**. Cards that go to another page should use [`<a11y-card-link
 
 | Name | Kind | Default | Description |
 | --- | --- | --- | --- |
-| `aria-label` | attribute | — | Accessible name. Without it (or visible text), a console warning is logged. |
+| `aria-label` | attribute | — | Accessible name. Without it, `aria-labelledby`, `title` or visible text, a console warning is logged. |
 
 No CSS variables.
 
@@ -851,7 +863,7 @@ A labelled progress bar around a native `<progress>`. Without `value`, it shows 
 | `value` | attribute / property | — | Current value; absent, empty or not a number means indeterminate. |
 | `max` | attribute / property | `100` | Maximum value; `100` unless it's a positive number. |
 | `label` | attribute | — | Visible label, used as the accessible name. |
-| `aria-label` | attribute | `Progress` | Accessible name when there's no visible `label`. The default can be [translated](#translating-built-in-strings). |
+| `aria-label` | attribute | `Progress` | Accessible name when there's no visible `label`. Moved onto the `<progress>`: the host has no role, so it may not carry a name. Set it again to change it, or to `""` to remove it. The default can be [translated](#translating-built-in-strings). |
 
 <details>
 <summary>CSS variables</summary>
@@ -886,10 +898,10 @@ Wraps your radios in a `<fieldset>` with a `<legend>`. Give every radio the same
 | Name | Kind | Default | Description |
 | --- | --- | --- | --- |
 | `legend` | attribute | — | Visible group label. |
-| `aria-label` | attribute | — | Group name when there's no `legend`. |
+| `aria-label` | attribute | — | Group name when there's no `legend`. Moved onto the `<fieldset>`: the host has no role, so it may not carry a name. Set it again to change it, or to `""` to remove it. |
 | `disabled` | attribute | absent | Disables every option (through the fieldset). |
 | `onChange` | callback | — | `(value: string) => void`, called when an option is checked. |
-| `getValue()` / `setValue(value)` | method | — | Reads the checked value / checks the option with that value. |
+| `getValue()` / `setValue(value)` | method | — | Reads the checked value / checks the option with that value. A value no option has (`''`) clears the selection. |
 
 <details>
 <summary>CSS variables</summary>
@@ -1004,6 +1016,8 @@ Wraps a real `<select>` in a `<label>` with a visible label text. Options and ke
 </a11y-select>
 ```
 
+For a rich label, wrap the `<select>` in your own `<label>` as with `<a11y-checkbox>`, the text in `<span class="a11y-select__label">` before it.
+
 | Name | Kind | Default | Description |
 | --- | --- | --- | --- |
 | `label` | attribute | — | Visible label text. |
@@ -1054,7 +1068,7 @@ A loading placeholder, hidden from assistive tech.
 | Name | Kind | Default | Description |
 | --- | --- | --- | --- |
 | `variant` | attribute / property | `rect` | `rect`, `circle` or `text`. |
-| `lines` | attribute / property | `1` | Number of lines, for `variant="text"`. |
+| `lines` | attribute / property | `1` | Number of lines, for `variant="text"`: a whole number up to 50. |
 | `width` | attribute | — | Sets `--a11y-skeleton-width`. |
 | `height` | attribute | — | Sets `--a11y-skeleton-height`. |
 
@@ -1129,6 +1143,8 @@ Like `<a11y-checkbox>`, but the input gets `role="switch"`.
 </a11y-switch>
 ```
 
+For a rich label, wrap the input in your own `<label>` as with `<a11y-checkbox>`, the text in `<span class="a11y-switch__label">`.
+
 | Name | Kind | Default | Description |
 | --- | --- | --- | --- |
 | `label` | attribute | — | Visible label text. |
@@ -1181,7 +1197,7 @@ Turns your own tab buttons and panels into the WAI-ARIA Tabs pattern (automatic 
 
 * Sets the roles, `aria-selected`, `aria-controls`/`aria-labelledby` (ids generated when missing) and a roving `tabindex`. Hidden panels get `hidden`. A panel gets `tabindex="0"` unless it already has a `tabindex`.
 * Arrow keys move the selection and focus (Left/Right, or Up/Down with `orientation="vertical"`, mirrored in right-to-left text). Home/End go to the first/last tab. Disabled tabs (`disabled` or `aria-disabled="true"`) are skipped.
-* A same-page link (`<a href="#id">`, with or without `<a11y-anchor>`) whose target is in a hidden panel selects that panel first. So do `hashchange` and the page's initial hash, even when its target is added after the element connects (it's then scrolled into view).
+* A same-page link (`<a href="#id">`, or this page's own URL with `#id`; in the page or in a shadow root; with or without `<a11y-anchor>`) whose target is in a hidden panel selects that panel first. So do `hashchange` and the page's initial hash, even when its target is added after the element connects (it's then scrolled into view).
 * Tabs and panels inside a nested `<a11y-tabs>` belong to it.
 
 | Name | Kind | Default | Description |

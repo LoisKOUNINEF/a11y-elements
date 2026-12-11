@@ -83,6 +83,11 @@ interface Drag {
   height: number;
   started: boolean;
   order: string[];
+  /** The element holding the items, and its top when the drag started: how far it moved since is how far the page scrolled. */
+  list: Element;
+  listTop: number;
+  /** The pointer's last `clientY`: a scroll re-lays the items out without a pointer move. */
+  lastY: number;
 }
 
 const sameOrder = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((key, i) => key === b[i]);
@@ -147,6 +152,9 @@ export class ReorderElement extends A11yWrapperElement {
   /** Set when a drag ends: the click that follows its release isn't a toggle. */
   private _swallowClick = false;
   private readonly _onWindowBlur = (): void => this._endDrag(false);
+  private readonly _onScroll = (): void => {
+    if (this._drag?.started) this._layoutDrag(this._drag.lastY);
+  };
   /**
    * The control that has focus, by its item's key and its selector, so a
    * consumer re-render that replaces it doesn't lose focus: it's given to the
@@ -427,6 +435,7 @@ export class ReorderElement extends A11yWrapperElement {
     const from = items.indexOf(found.item);
     const rects = items.map((item) => item.getBoundingClientRect());
     const rect = rects[from];
+    const list = found.item.parentElement ?? this;
     if (!rect) return;
     try {
       found.control.setPointerCapture?.(e.pointerId); // moves keep reaching the handle outside it
@@ -446,21 +455,38 @@ export class ReorderElement extends A11yWrapperElement {
       height: rect.height,
       started: false,
       order: items.map(keyOf),
+      list,
+      listTop: list.getBoundingClientRect().top,
+      lastY: e.clientY,
     };
   }
 
   private _onPointermove(e: PointerEvent): void {
     const drag = this._drag;
     if (!drag || e.pointerId !== drag.pointerId) return;
-    const dy = e.clientY - drag.startY;
+    drag.lastY = e.clientY;
     if (!drag.started) {
-      if (Math.abs(dy) < DRAG_THRESHOLD) return;
+      if (Math.abs(e.clientY - drag.startY) < DRAG_THRESHOLD) return;
       drag.started = true;
       syncClass(drag.items[drag.from]!, 'a11y-reorder-dragging', true);
       window.addEventListener('blur', this._onWindowBlur);
+      // Capture: a scroll of any scrolling ancestor, not only the page's.
+      doc.addEventListener('scroll', this._onScroll, { capture: true, passive: true });
       this.emit<ReorderDetail>('a11y-reorder-start', { item: drag.items[drag.from]!, key: drag.key, from: drag.from, to: drag.from, order: [...drag.order] });
     }
-    drag.to = targetIndex(e.clientY, drag.midpoints, drag.from);
+    this._layoutDrag(e.clientY);
+  }
+
+  /**
+   * Moves the dragged item under the pointer and makes room where it would land. Positions were
+   * measured when the drag started: the pointer is taken back to those coordinates by how far the
+   * list moved since (a scroll of the page or of a container).
+   */
+  private _layoutDrag(clientY: number): void {
+    const drag = this._drag!;
+    const y = clientY - (drag.list.getBoundingClientRect().top - drag.listTop);
+    const dy = y - drag.startY;
+    drag.to = targetIndex(y, drag.midpoints, drag.from);
     drag.items.forEach((item, i) => {
       if (i === drag.from) {
         item.style.transform = `translateY(${dy}px)`;
@@ -497,6 +523,7 @@ export class ReorderElement extends A11yWrapperElement {
     this._drag = null;
     if (!drag.started) return;
     window.removeEventListener('blur', this._onWindowBlur);
+    doc.removeEventListener('scroll', this._onScroll, { capture: true });
     for (const item of drag.items) item.style.transform = '';
     syncClass(drag.items[drag.from]!, 'a11y-reorder-dragging', false);
     // The release's click lands on the handle: not a toggle. Reset after it, in case it doesn't come.

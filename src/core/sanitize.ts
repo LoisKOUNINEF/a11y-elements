@@ -10,8 +10,22 @@ import { toTrustedHTML, type TrustedHTML } from './trusted-types.js';
  * elements.
  */
 
-/** Compared against `localName`, so SVG/MathML elements of the same name are caught too. style/link restyle the page, base moves every relative URL, meta can refresh/navigate. */
-const STRIPPED_TAGS = new Set(['script', 'style', 'link', 'base', 'meta']);
+/**
+ * Compared against `localName`, so SVG/MathML elements of the same name are caught too. style/link
+ * restyle the page, base moves every relative URL, meta can refresh/navigate. noscript parses its
+ * content as markup here (the template document has no scripting) but as raw text in a page with
+ * scripting: a classic mutation-XSS vector when the string form is parsed again.
+ */
+const STRIPPED_TAGS = new Set(['script', 'style', 'link', 'base', 'meta', 'noscript']);
+
+/**
+ * An attribute value that closes a raw-text element. Harmless as parsed, but the string form
+ * (`sanitizeMarkup()`) is parsed again when assigned to `innerHTML`: browsers from before the 2025
+ * spec change that escapes `<` and `>` in serialized attribute values (and jsdom) write it out as
+ * is, and inside a `<noscript>`/`<style>`/… context of the reparse it ends that element, turning the
+ * rest of the value into markup. Dropped, as DOMPurify does.
+ */
+const CLOSES_RAW_TEXT = /<\/(?:script|style|title|textarea|xmp|iframe|noembed|noframes|noscript|plaintext)\b/i;
 
 /** A `data:` document in a frame runs its own scripts (opaque origin). */
 const FRAME_TAGS = new Set(['iframe', 'object', 'embed', 'frame']);
@@ -121,7 +135,7 @@ function setHTML(el: Element, source: string | TrustedHTML): void {
 
 function isAllowedAttribute(name: string, value: string): boolean {
   // srcdoc is parsed as a same-origin document: escaped markup in it is decoded and runs.
-  if (name.startsWith('on') || name === 'srcdoc') return false;
+  if (name.startsWith('on') || name === 'srcdoc' || CLOSES_RAW_TEXT.test(value)) return false;
   return !(URL_ATTRS.has(name) && isDangerousUrl(value, SCRIPT_URL));
 }
 

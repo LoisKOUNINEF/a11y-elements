@@ -92,6 +92,17 @@ describe('a11y-progress', () => {
     expect(bar.hasAttribute('aria-labelledby')).toBe(false);
     expect(bar.getAttribute('aria-label')).toBe('Progress');
   });
+
+  it('moves the host aria-label onto the <progress>: the host has no role, so it may not carry a name', () => {
+    const el = mount({ 'aria-label': 'Upload' });
+    expect(el.hasAttribute('aria-label')).toBe(false);
+    expect(el.querySelector('progress')!.getAttribute('aria-label')).toBe('Upload');
+    el.setAttribute('aria-label', 'Download');
+    expect(el.hasAttribute('aria-label')).toBe(false);
+    expect(el.querySelector('progress')!.getAttribute('aria-label')).toBe('Download');
+    el.setAttribute('value', '5');
+    expect(el.querySelector('progress')!.getAttribute('aria-label')).toBe('Download');
+  });
 });
 
 describe('a11y-progress — translated fallback name', () => {

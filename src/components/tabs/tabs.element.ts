@@ -191,9 +191,21 @@ export class TabsElement extends A11yWrapperElement {
     if (this.reveal(target)) target.scrollIntoView();
   }
 
+  /** A link to an element of this page (`#id`, or this page's own URL with `#id`), from the light DOM or a shadow root. */
   private _onLinkClick(e: Event): void {
-    const link = (e.target as Element | null)?.closest?.('a[href^="#"]');
-    const target = link && hashTarget(link.getAttribute('href') ?? '');
+    const link = e.composedPath().find((node): node is HTMLAnchorElement | HTMLAreaElement =>
+      (node instanceof HTMLAnchorElement || node instanceof HTMLAreaElement) && node.hasAttribute('href'),
+    );
+    if (!link) return;
+    let url: URL;
+    try {
+      url = new URL(link.href);
+    } catch {
+      return;
+    }
+    const here = new URL(location.href);
+    if (url.origin !== here.origin || url.pathname !== here.pathname || url.search !== here.search) return;
+    const target = hashTarget(url.hash);
     if (target) this.reveal(target);
   }
 

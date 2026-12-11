@@ -48,6 +48,8 @@ export interface A11yStrings {
   fileAdded: string;
   /** Announced when `<a11y-file-input>` adds several files; `{count}` is how many. */
   filesAdded: string;
+  /** Announced when `<a11y-file-input>` skips a file it already lists; `{name}` is its name. */
+  fileAlreadyAdded: string;
   /** Announced when `<a11y-file-input>` removes a file; `{name}` is its name. */
   fileRemoved: string;
   /** Shown and announced for a file `accept` rules out; `{name}` is its name. */
@@ -104,6 +106,7 @@ export const DEFAULT_STRINGS: Readonly<A11yStrings> = Object.freeze({
   removeFile: 'Remove {name}',
   fileAdded: '{name} added',
   filesAdded: '{count} files added',
+  fileAlreadyAdded: '{name} is already in the list',
   fileRemoved: '{name} removed',
   fileTypeRejected: '{name} wasn’t added: this type of file isn’t allowed',
   fileSizeRejected: '{name} wasn’t added: it’s larger than {maxSize}',

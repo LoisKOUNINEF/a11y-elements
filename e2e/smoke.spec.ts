@@ -557,6 +557,8 @@ test('the manual screen-reader page runs its scenarios', async ({ page }) => {
   await expect(page.locator('.a11y-live-announcer[role="status"]')).toHaveText('Copied to the clipboard');
   await page.getByRole('button', { name: 'Live region on the page, same text twice' }).click();
   await expect(page.locator('#page-region')).toHaveText('4 matches');
+  await page.getByRole('button', { name: 'Show a spinner' }).click();
+  await expect(page.getByRole('status', { name: 'Loading results' })).toBeVisible();
 });
 
 test.describe('a11y-reorder', () => {
@@ -664,5 +666,25 @@ test.describe('a11y-reorder', () => {
     await page.mouse.up();
     await expect(handle(page, 'c')).toHaveAttribute('aria-pressed', 'true');
     expect(await log(page)).toEqual(['start abcd']);
+  });
+
+  test('a scroll mid-drag keeps the item under the pointer and drops it where the pointer is', async ({ page }) => {
+    await setUpReorder(page);
+    await page.evaluate(() => (document.body.style.paddingBottom = '2000px'));
+    const box = (await handle(page, 'a').boundingBox())!;
+    const pointerY = box.y + box.height / 2 + 10;
+    await dragBy(page, 'a', 10);
+    // The page moves 80px under a still pointer: rows are 40px, so it's now past c's middle, short of d's.
+    await page.evaluate(() => window.scrollBy(0, 80));
+    const centerOf = () =>
+      page.evaluate(() => {
+        const rect = document.querySelector('[data-reorder-item="a"]')!.getBoundingClientRect();
+        return rect.top + rect.height / 2;
+      });
+    await expect.poll(async () => Math.abs((await centerOf()) - pointerY)).toBeLessThan(15);
+    await page.mouse.move(box.x + box.width / 2, pointerY + 2, { steps: 2 });
+    expect(Math.abs((await centerOf()) - (pointerY + 2))).toBeLessThan(15);
+    await page.mouse.up();
+    expect(await order(page)).toEqual(['b', 'c', 'a', 'd']);
   });
 });

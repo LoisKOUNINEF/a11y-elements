@@ -83,6 +83,24 @@ test.describe('tabs', () => {
     await expect(page.getByText('Install steps')).toBeInViewport();
   });
 
+  test("a link with this page's path (/page#id) into a hidden panel selects that panel first", async ({ page }) => {
+    await setUp(page, TABS().replace('href="#install"', 'href="/e2e/page.html#install"'));
+    await page.getByRole('link', { name: 'How to install' }).click();
+    await expect(tab(page, 'Apps')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByText('Install steps')).toBeInViewport();
+  });
+
+  test('a same-page link inside a shadow root into a hidden panel selects that panel first', async ({ page }) => {
+    await setUp(page, TABS().replace('<a href="#install" id="to-install">How to install</a>', '<div id="shadow-host"></div>'));
+    await page.evaluate(() => {
+      const root = document.getElementById('shadow-host')!.attachShadow({ mode: 'open' });
+      root.innerHTML = '<a href="#install">How to install</a>';
+    });
+    await page.getByRole('link', { name: 'How to install' }).click();
+    await expect(tab(page, 'Apps')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByText('Install steps')).toBeInViewport();
+  });
+
   test('a hash change selects the panel holding its target', async ({ page }) => {
     await setUp(page, TABS());
     await page.evaluate(() => {

@@ -4,25 +4,31 @@
 
 ### Fixes
 
-- `<a11y-input>`, `<a11y-textarea>` and `<a11y-file-input>`: removing the input no longer blocks the form for good. The host used to keep the input's last validity and stayed `:invalid`.
-
 - `bindField()`'s `destroy()`, which also runs when an input is moved out of its field element, clears the custom error its `validators` set and empties the error part. The input used to keep the last message, and block its form, even after edits.
 
 - Focus returns to a clicked trigger the browser didn't focus (Safari) only right after the click. A dialog opened later, by a timer or a slow request, used to send focus back to a button clicked long before when it closed, scrolling the page back to it. The click is forgotten once focus moves elsewhere, or after 5 seconds.
 
-- `removeOverlaysWithin(host)` also removes overlays authored inside a shadow root under `host`. They were left behind.
-
 - Overlays wait for their whole closing or opening transition when it lists fewer durations or delays than properties (CSS repeats them). The fallback timer could end the wait early.
 
-- `setStrings()` and `resetStrings()` work without a DOM. They used to throw.
-
 - The focus trap's `inertTarget` option leaves the target `inert` on deactivation when it already was before activation.
-
-- `<a11y-tree>`: `selection="multiple"`: Ctrl/Cmd+A, when every visible item is already selected, unselects every key (items in closed groups too), fires `a11y-tree-change` and announces "0 selected". It used to do nothing.
 
 - A click on the backdrop of a dialog that stays open (`<a11y-emergency-dialog>`, `<a11y-modal>` / `<a11y-drawer>` with `non-dismissible`) focuses the dialog, as a native modal `<dialog>` does. Focus used to fall to `<body>`, where screen readers could lose their place in the dialog.
 
 - Popover, dropdown, tooltip and context menu sit exactly `offset` away from their anchor and from the viewport edge. Their size was measured during the opening animation, at 97% scale, so they ended up a few pixels off. The position now uses the untransformed size.
+
+- `removeOverlaysWithin(host)` also removes overlays authored inside a shadow root under `host`. They were left behind.
+
+- `setStrings()` and `resetStrings()` work without a DOM. They used to throw.
+
+- `raw()` drops `<noscript>`, and any attribute whose value closes a raw-text element (`</style>`, `</noscript>`, `</textarea>`…). Both are mutation-XSS vectors for `raw()`'s string form (`String(raw(x))`, `__html`) when it's assigned to `innerHTML` in browsers from before 2025 change (escapes `<` and `>` in serialized attributes). Inserting `raw()` content as nodes, as a11y-elements does, was not affected.
+
+- `<a11y-input>`, `<a11y-textarea>` and `<a11y-file-input>`: removing the input no longer blocks the form for good. The host used to keep the input's last validity and stayed `:invalid`.
+
+- `<a11y-checkbox>`, `<a11y-switch>` and `<a11y-select>` use your own `<label>` around the control, for a label with links or markup. They used to nest a second `<label>` inside it (invalid HTML) that styled only the box, not the text. The `label` attribute's text no longer replaces or removes your own `__label` span.
+
+- `<a11y-radio-group>`, `<a11y-checkbox-group>` and `<a11y-progress>` move the host's `aria-label` onto the element it names (`<fieldset>`, `<progress>`) instead of copying it. Left on the role-less host it was prohibited ARIA, flagged by checkers and possibly read twice.
+
+- `<a11y-tree>`: `selection="multiple"`: Ctrl/Cmd+A, when every visible item is already selected, unselects every key (items in closed groups too), fires `a11y-tree-change` and announces "0 selected". It used to do nothing.
 
 - `<a11y-input>`, `<a11y-textarea>` and `<a11y-file-input>` follow a `<fieldset disabled>` ancestor being disabled or enabled again (`formDisabledCallback()`):
   - Their error hides while the field is disabled and comes back once it's enabled. An error shown before stayed on the disabled field.
@@ -32,6 +38,20 @@
 - `<a11y-floating expandable>`: a click inside a dropdown or popover opened from the panel, such as on a menu item, no longer collapses the panel as an outside click.
 
 - `<a11y-floating expandable>`: in WebKit on a touch screen (iOS Safari, Linux WebKit), a tap on empty page space now collapses the panel, as it does for the other overlays. While the panel is expanded, `<html>` has an empty click listener.
+
+- `<a11y-focusable aria-disabled="true">` blocks pointer clicks too, as its docs say. Only Enter and Space were blocked: a mouse click still reached the page's `click` listeners. Its "no accessible name" warning also counts `aria-labelledby` and `title`, and waits for the page to finish parsing.
+
+- `<a11y-tabs>` also selects the panel for a link written with this page's own path (`/page#id`) and for a link inside a shadow root. Only `href="#id"` links in the page did: the browser then jumped to a hidden target.
+
+- `<a11y-radio-group>`'s `setValue()` with a value no option has, such as `''`, clears the selection. It left the old option checked.
+
+- `<a11y-file-input>` announces a file it skips because it's already listed (new `fileAlreadyAdded` string). Picking it again seemed to do nothing.
+
+- `<a11y-reorder>`: a scroll during a mouse drag (of the page, or of a scrolling container) keeps the item under the pointer and drops it where the pointer is. It used to drift by the scrolled distance and land at the wrong place.
+
+- `<a11y-skeleton>`'s `lines` is a whole number up to 50. A huge value overflowed the call stack, and `Infinity` threw.
+
+- `<a11y-picture>` reads an empty `width` or `height` as unset. It was `0`.
 
 ## 1.2.1
 

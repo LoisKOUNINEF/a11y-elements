@@ -246,4 +246,35 @@ describe('a11y-tabs', () => {
     expect(el.selected).toBe('');
     expect(panel(el, 'a').hasAttribute('role')).toBe(false);
   });
+
+  it('also reveals for a link to this page written with its path (/page#id)', () => {
+    const el = mount();
+    const link = document.createElement('a');
+    link.href = `${location.pathname}${location.search}#in-three`;
+    link.addEventListener('click', (e) => e.preventDefault());
+    document.body.appendChild(link);
+    link.click();
+    expect(el.selected).toBe('three');
+  });
+
+  it('ignores a link to another page that has the same #id', () => {
+    const el = mount();
+    const link = document.createElement('a');
+    link.href = '/elsewhere#in-three';
+    link.addEventListener('click', (e) => e.preventDefault());
+    document.body.appendChild(link);
+    link.click();
+    expect(el.selected).toBe('one');
+  });
+
+  it('reveals for a same-page link inside a shadow root', () => {
+    const el = mount();
+    const host = document.body.appendChild(document.createElement('div'));
+    const link = host.attachShadow({ mode: 'open' }).appendChild(document.createElement('a'));
+    link.href = '#in-two';
+    link.textContent = 'go';
+    link.addEventListener('click', (e) => e.preventDefault());
+    link.click();
+    expect(el.selected).toBe('two');
+  });
 });

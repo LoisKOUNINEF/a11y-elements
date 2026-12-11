@@ -59,4 +59,12 @@ describe('a11y-skeleton', () => {
     expect(el.classList.contains('a11y-skeleton--circle')).toBe(true);
     expect(el.classList.contains('a11y-skeleton--rect')).toBe(false);
   });
+
+  it('bounds lines: whole numbers, at most 50, and Infinity or NaN count as 1', () => {
+    const count = (lines: string) => mount({ variant: 'text', lines }).querySelectorAll('.a11y-skeleton__line').length;
+    expect(count('2.7')).toBe(2);
+    expect(count('1000000')).toBe(50);
+    expect(count('Infinity')).toBe(0);
+    expect(count('nope')).toBe(0);
+  });
 });

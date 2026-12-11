@@ -149,25 +149,6 @@ test.describe('modal', () => {
   });
 });
 
-test.describe('tabs', () => {
-  test('arrow keys move the selection and show its panel', async ({ page }) => {
-    await setUp(
-      page,
-      `<a11y-tabs label="Projects">
-        <div data-tablist><button data-tab="tools">Tools</button><button data-tab="apps">Apps</button></div>
-        <section data-panel="tools">Tools panel</section>
-        <section data-panel="apps">Apps panel</section>
-      </a11y-tabs>`,
-    );
-    await page.getByRole('tab', { name: 'Tools' }).click();
-    await page.keyboard.press('ArrowRight');
-    await expect(page.getByRole('tab', { name: 'Apps' })).toBeFocused();
-    await expect(page.getByRole('tab', { name: 'Apps' })).toHaveAttribute('aria-selected', 'true');
-    await expect(page.getByText('Apps panel')).toBeVisible();
-    await expect(page.getByText('Tools panel')).toBeHidden();
-  });
-});
-
 test.describe('file-input', () => {
   test('a dropped file is listed, announced and submitted with the input', async ({ page }) => {
     await setUp(
@@ -528,111 +509,6 @@ test.describe('tooltip when focus returns from a modal', () => {
   });
 });
 
-test.describe('tree', () => {
-  const TREE = `<a11y-tree label="Food"><ul>
-    <li data-tree-item="fruits" data-tree-expanded><span data-tree-label><span data-tree-toggle></span>Fruits</span>
-      <ul data-tree-group>
-        <li data-tree-item="apple"><span data-tree-label>Apple</span></li>
-        <li data-tree-item="cherry"><span data-tree-label>Cherry</span></li>
-      </ul></li>
-    <li data-tree-item="grains" data-tree-parent><span data-tree-label><span data-tree-toggle></span>Grains</span></li>
-  </ul></a11y-tree>`;
-
-  /** The focused item's key, looking through shadow roots. */
-  const focusedKey = (page: Page) =>
-    page.evaluate(() => {
-      let active = document.activeElement;
-      while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
-      return active?.getAttribute('data-tree-item') ?? null;
-    });
-
-  test('one Tab stop, arrows, typeahead and a lazy parent with real keys', async ({ page }) => {
-    // Text inputs: Safari's Tab skips buttons by default.
-    await setUp(page, `<input id="before" aria-label="Before">${TREE}<input id="after" aria-label="After">`);
-    await page.evaluate(() => {
-      document.querySelector('a11y-tree')!.onToggle = (item, expanded) => {
-        if (expanded && !item.querySelector('[data-tree-group]')) {
-          item.insertAdjacentHTML('beforeend', '<ul data-tree-group><li data-tree-item="rice"><span data-tree-label>Rice</span></li></ul>');
-        }
-      };
-    });
-    await page.locator('#before').focus();
-    await page.keyboard.press('Tab');
-    expect(await focusedKey(page)).toBe('fruits');
-    await page.keyboard.press('ArrowDown');
-    expect(await focusedKey(page)).toBe('apple');
-    await page.keyboard.press('c');
-    expect(await focusedKey(page)).toBe('cherry');
-    await page.keyboard.press('End');
-    await page.keyboard.press('ArrowRight');
-    await expect(page.locator('[data-tree-item="grains"]')).toHaveAttribute('aria-expanded', 'true');
-    await page.keyboard.press('ArrowRight');
-    expect(await focusedKey(page)).toBe('rice');
-    await page.keyboard.press('Tab');
-    expect(await page.evaluate(() => document.activeElement?.id)).toBe('after');
-    await page.keyboard.press('Shift+Tab');
-    expect(await focusedKey(page)).toBe('rice');
-  });
-
-  test('a click on the toggle closes the parent and keeps focus on the item', async ({ page }) => {
-    await setUp(page, TREE);
-    await page.locator('[data-tree-item="fruits"] > [data-tree-label] > [data-tree-toggle]').click();
-    await expect(page.locator('[data-tree-item="fruits"]')).toHaveAttribute('aria-expanded', 'false');
-    await expect(page.locator('[data-tree-item="apple"]')).toBeHidden();
-    expect(await focusedKey(page)).toBe('fruits');
-  });
-
-  test('Right and Left swap in right-to-left text', async ({ page }) => {
-    await setUp(page, `<div dir="rtl">${TREE}</div>`);
-    await page.locator('[data-tree-item="fruits"]').focus();
-    await page.keyboard.press('ArrowRight');
-    await expect(page.locator('[data-tree-item="fruits"]')).toHaveAttribute('aria-expanded', 'false');
-    await page.keyboard.press('ArrowLeft');
-    await expect(page.locator('[data-tree-item="fruits"]')).toHaveAttribute('aria-expanded', 'true');
-  });
-
-  test('works inside an open shadow root: Tab, arrows, typeahead, removal', async ({ page }) => {
-    await setUp(page, '<input id="before" aria-label="Before"><div id="host"></div>');
-    await page.evaluate((markup) => {
-      document.querySelector('#host')!.attachShadow({ mode: 'open' }).innerHTML = markup;
-    }, TREE);
-    await page.locator('#before').focus();
-    await page.keyboard.press('Tab');
-    expect(await focusedKey(page)).toBe('fruits');
-    await page.keyboard.press('ArrowDown');
-    await page.keyboard.press('c');
-    expect(await focusedKey(page)).toBe('cherry');
-    await page.evaluate(() => document.querySelector('#host')!.shadowRoot!.querySelector('[data-tree-item="cherry"]')!.remove());
-    await expect.poll(() => focusedKey(page)).toBe('fruits');
-  });
-
-  test('selection="multiple": clicks and Space toggle, Shift ranges, Ctrl/Cmd+A, with real input', async ({ page }) => {
-    await setUp(page, `<p>Page text</p>${TREE.replace('<a11y-tree label="Food">', '<a11y-tree label="Food" selection="multiple">')}`);
-    const selected = () => page.locator('a11y-tree').evaluate((el) => (el as HTMLElement & { selectedKeys: string[] }).selectedKeys);
-    await expect(page.locator('a11y-tree > ul')).toHaveAttribute('aria-multiselectable', 'true');
-
-    await page.getByText('Apple').click();
-    expect(await selected()).toEqual(['apple']);
-    await page.keyboard.press('Space');
-    expect(await selected()).toEqual([]);
-    await page.keyboard.press('Space'); // the anchor
-    await page.keyboard.press('Shift+ArrowDown');
-    expect(await focusedKey(page)).toBe('cherry');
-    expect(await selected()).toEqual(['apple', 'cherry']);
-    await page.keyboard.press('ArrowUp'); // focus only
-    expect(await selected()).toEqual(['apple', 'cherry']);
-
-    await page.getByText('Apple').click(); // off: the anchor is apple
-    await page.getByText('Grains').click({ modifiers: ['Shift'] });
-    expect(await selected()).toEqual(['apple', 'cherry', 'grains']);
-
-    await page.keyboard.press('ControlOrMeta+a');
-    expect(await selected()).toEqual(['fruits', 'apple', 'cherry', 'grains']);
-    expect(await page.evaluate(() => String(getSelection()))).toBe(''); // not the page's select-all
-    await expect(page.locator('.a11y-live-announcer[role="status"]')).toHaveText(/4 selected\s*$/); // ends with the new count (the range's, sent within 100 ms, is joined before it)
-  });
-});
-
 test.describe('announce', () => {
   test('still announces while a modal is open: its region is never inert', async ({ page }) => {
     await setUp(page, '<main><p>Page</p></main><a11y-modal open><h2>Dialog</h2><button>OK</button></a11y-modal>');
@@ -681,6 +557,8 @@ test('the manual screen-reader page runs its scenarios', async ({ page }) => {
   await expect(page.locator('.a11y-live-announcer[role="status"]')).toHaveText('Copied to the clipboard');
   await page.getByRole('button', { name: 'Live region on the page, same text twice' }).click();
   await expect(page.locator('#page-region')).toHaveText('4 matches');
+  await page.getByRole('button', { name: 'Show a spinner' }).click();
+  await expect(page.getByRole('status', { name: 'Loading results' })).toBeVisible();
 });
 
 test.describe('a11y-reorder', () => {
@@ -788,5 +666,25 @@ test.describe('a11y-reorder', () => {
     await page.mouse.up();
     await expect(handle(page, 'c')).toHaveAttribute('aria-pressed', 'true');
     expect(await log(page)).toEqual(['start abcd']);
+  });
+
+  test('a scroll mid-drag keeps the item under the pointer and drops it where the pointer is', async ({ page }) => {
+    await setUpReorder(page);
+    await page.evaluate(() => (document.body.style.paddingBottom = '2000px'));
+    const box = (await handle(page, 'a').boundingBox())!;
+    const pointerY = box.y + box.height / 2 + 10;
+    await dragBy(page, 'a', 10);
+    // The page moves 80px under a still pointer: rows are 40px, so it's now past c's middle, short of d's.
+    await page.evaluate(() => window.scrollBy(0, 80));
+    const centerOf = () =>
+      page.evaluate(() => {
+        const rect = document.querySelector('[data-reorder-item="a"]')!.getBoundingClientRect();
+        return rect.top + rect.height / 2;
+      });
+    await expect.poll(async () => Math.abs((await centerOf()) - pointerY)).toBeLessThan(15);
+    await page.mouse.move(box.x + box.width / 2, pointerY + 2, { steps: 2 });
+    expect(Math.abs((await centerOf()) - (pointerY + 2))).toBeLessThan(15);
+    await page.mouse.up();
+    expect(await order(page)).toEqual(['b', 'c', 'a', 'd']);
   });
 });

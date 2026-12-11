@@ -1,5 +1,6 @@
 export * from './template.js';
 export * from './dom.js';
+export * from './a11y-base-element.js';
 export * from './a11y-element.js';
 export * from './a11y-wrapper-element.js';
 export * from './value-element.js';

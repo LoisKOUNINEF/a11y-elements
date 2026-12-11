@@ -87,7 +87,11 @@ export interface FieldBinding {
   /** Back to pristine: not touched, not dirty, errors hidden. */
   reset(): void;
   setOptions(options: Partial<FieldOptions>): void;
-  /** Removes every listener and the ARIA this binding added. Ids it generated stay. */
+  /**
+   * Removes every listener and the ARIA this binding added, clears the custom
+   * error it set (so the control no longer blocks its form) and empties the
+   * error part. Ids it generated stay.
+   */
   destroy(): void;
 }
 
@@ -332,6 +336,11 @@ export function bindField(initialParts: FieldParts, initialOptions: FieldOptions
       if (announceTimer) clearTimeout(announceTimer);
       if (resetTimer) clearTimeout(resetTimer);
       syncAttr(control, 'aria-invalid', null);
+      control.setCustomValidity('');
+      if (parts.error) {
+        syncText(parts.error, '');
+        syncAttr(parts.error, 'hidden', '');
+      }
       for (const id of ownedDescribedBy) syncIdRef(control, 'aria-describedby', id, false);
       if (ownedLabelledBy) syncIdRef(control, 'aria-labelledby', ownedLabelledBy, false);
       if (ownedLabelFor?.htmlFor === control.id) syncAttr(ownedLabelFor, 'for', null);

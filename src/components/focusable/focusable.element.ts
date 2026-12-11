@@ -33,10 +33,15 @@ export class FocusableElement extends A11yElement {
     this.setAttribute('role', 'button');
     if (!this.hasAttribute('tabindex')) this.setAttribute('tabindex', '0'); // keep a consumer's own (e.g. -1 for roving focus)
 
-    if (!this._warnedEmptyLabel && !this.getAttribute('aria-label') && !this.textContent?.trim()) {
-      this._warnedEmptyLabel = true;
-      console.warn('<a11y-focusable> has no accessible name — add an aria-label or visible text content.');
-    }
+    this.afterParse(() => this._warnIfUnnamed()); // while the page is parsing, the content may not be there yet
+  }
+
+  private _warnIfUnnamed(): void {
+    if (this._warnedEmptyLabel || !this.isConnected) return;
+    const named = ['aria-label', 'aria-labelledby', 'title'].some((name) => this.getAttribute(name)?.trim());
+    if (named || this.textContent?.trim()) return;
+    this._warnedEmptyLabel = true;
+    console.warn('<a11y-focusable> has no accessible name — add an aria-label or visible text content.');
   }
 
   // Content is whatever the consumer already put inside the tag: left as is,
@@ -46,6 +51,18 @@ export class FocusableElement extends A11yElement {
   }
 
   protected override onAfterRender(): void {
+    // Capture phase on the element itself: before any click listener on it, its content or its
+    // ancestors' bubbling ones, so a disabled one reacts to the pointer as it does to the keyboard.
+    this.listen(
+      this,
+      'click',
+      (e) => {
+        if (this.getAttribute('aria-disabled') !== 'true') return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      },
+      true,
+    );
     this.listen(this, 'keydown', (e) => {
       const ke = e as KeyboardEvent;
       if (ke.key !== 'Enter' && ke.key !== ' ') return;

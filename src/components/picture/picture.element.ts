@@ -261,7 +261,8 @@ export class PictureElement extends A11yWrapperElement {
   }
 
   private _optionalNumber(name: string): number | undefined {
-    const value = Number(this.getAttribute(name) ?? NaN);
+    const raw = this.getAttribute(name)?.trim();
+    const value = raw ? Number(raw) : NaN; // Number('') would be 0
     return Number.isNaN(value) ? undefined : value;
   }
 }

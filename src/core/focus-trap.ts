@@ -45,6 +45,13 @@ export interface IFocusTrapOptions {
    * is inserted (still transparent), and then reads nothing in the dialog.
    */
   deferInitialFocus?: boolean;
+  /**
+   * Where focus goes on deactivation when the element it would return to has
+   * left the document (e.g. a list item deleted from the dialog it opened):
+   * called then, and ignored when it returns nothing. Without it, focus is
+   * lost to `<body>`.
+   */
+  fallbackFocus?: () => HTMLElement | null;
 }
 
 export interface IFocusTrapHelperParams {
@@ -120,8 +127,15 @@ function collapseRadioGroups(elements: HTMLElement[]): HTMLElement[] {
 interface PointerState {
   /** The focusable element (or its closest focusable ancestor) the pointer last pressed. */
   lastPressed: HTMLElement | null;
+  /** When it was pressed (`Date.now()`); missing in a state an older bundle created. */
+  pressedAt?: number;
   listening: boolean;
+  /** Whether the `focusin` listener that forgets the press is installed (newer bundles only). */
+  forgetting?: boolean;
 }
+
+/** How long a press stays a return target: an overlay opened later (a timer, a slow request) didn't come from it. */
+export const PRESS_MEMORY_MS = 5000;
 
 /**
  * Safari (and Firefox on macOS) don't focus a button or link on click, so an
@@ -129,6 +143,10 @@ interface PointerState {
  * would have nowhere to return focus. One capture-phase `pointerdown`
  * listener, shared page-wide like the trap stack below, remembers the
  * focusable element that was pressed instead.
+ *
+ * The press is forgotten once focus moves anywhere (that focus is newer), and
+ * after `PRESS_MEMORY_MS`: a dialog a timer opens minutes later must not send
+ * focus (and the scroll position) back to a button clicked long before.
  */
 const POINTER_KEY = Symbol.for('a11y-elements/last-pressed');
 const pointerStore = globalThis as unknown as Record<symbol, PointerState | undefined>;
@@ -140,6 +158,17 @@ if (!pointerState.listening && typeof document !== 'undefined') {
     (event) => {
       const target = event.target instanceof Element ? event.target : null;
       pointerState.lastPressed = target ? (call(target, 'closest', FOCUSABLE_SELECTOR) as HTMLElement | null) : null;
+      pointerState.pressedAt = Date.now();
+    },
+    true,
+  );
+}
+if (!pointerState.forgetting && typeof document !== 'undefined') {
+  pointerState.forgetting = true;
+  doc.addEventListener(
+    'focusin',
+    () => {
+      pointerState.lastPressed = null;
     },
     true,
   );
@@ -154,7 +183,10 @@ export function focusReturnTarget(): HTMLElement | null {
   const active = doc.activeElement as HTMLElement | null;
   if (active && active !== doc.body && active !== doc.documentElement) return active;
   const pressed = pointerState.lastPressed;
-  return pressed?.isConnected ? pressed : active;
+  const { pressedAt } = pointerState;
+  // No `pressedAt`: an older bundle's listener recorded the press, without a time.
+  const recent = pressedAt === undefined || Date.now() - pressedAt < PRESS_MEMORY_MS;
+  return pressed?.isConnected && recent ? pressed : active;
 }
 
 /**
@@ -181,7 +213,7 @@ export function focusFromKeyboard(el: HTMLElement): void {
 
 /**
  * Page-wide stack of active traps, on `globalThis` for the same reason as
- * `overlay-registry.ts`' state: each standalone browser bundle inlines its
+ * `overlay-state.ts`: each standalone browser bundle inlines its
  * own copy of this module. Only the top trap handles keys, so stacked
  * overlays (a modal opened from a modal) don't both react to one Escape.
  */
@@ -197,6 +229,8 @@ export class FocusTrapHelper {
   private _boundKeyDown: KeyboardEventHandler;
   private _options: IFocusTrapOptions;
   private _inertTarget: HTMLElement | null = null;
+  /** Whether the inert target was already inert before activation: then it stays so. */
+  private _inertTargetWasInert = false;
   private _isActive = false;
   private _initialFocusPending = false;
 
@@ -209,6 +243,7 @@ export class FocusTrapHelper {
       inertTarget: options.inertTarget ?? null,
       initialFocus: options.initialFocus ?? null,
       deferInitialFocus: options.deferInitialFocus ?? false,
+      fallbackFocus: options.fallbackFocus,
     };
     this._boundKeyDown = this._handleKeyDown.bind(this);
   }
@@ -262,7 +297,10 @@ export class FocusTrapHelper {
     doc.addEventListener('keydown', this._boundKeyDown);
 
     this._inertTarget = this._resolveInertTarget();
-    if (this._inertTarget) this._inertTarget.inert = true;
+    if (this._inertTarget) {
+      this._inertTargetWasInert = this._inertTarget.inert;
+      this._inertTarget.inert = true;
+    }
 
     this._isActive = true;
   }
@@ -291,7 +329,7 @@ export class FocusTrapHelper {
     const wasTop = index === activeTraps.length - 1;
     if (index !== -1) activeTraps.splice(index, 1);
 
-    if (this._inertTarget) this._inertTarget.inert = false;
+    if (this._inertTarget && !this._inertTargetWasInert) this._inertTarget.inert = false;
     this._inertTarget = null;
 
     if (call(this._container, 'getAttribute', 'tabindex') === '-1') {
@@ -305,8 +343,9 @@ export class FocusTrapHelper {
       const above = activeTraps[index];
       const aboveTarget = above?._previousActiveElement;
       if (above && (!aboveTarget || call(this._container, 'contains', aboveTarget))) above._previousActiveElement = this._previousActiveElement;
-    } else if (returnFocus && this._options.returnFocusOnDeactivate && this._previousActiveElement && prop(this._previousActiveElement, 'focus')) {
-      call(this._previousActiveElement, 'focus');
+    } else if (returnFocus && this._options.returnFocusOnDeactivate) {
+      const target = this._returnTarget();
+      if (target) call(target, 'focus');
     }
 
     this._focusableElements = null;
@@ -314,6 +353,13 @@ export class FocusTrapHelper {
     this._previousActiveElement = null;
 
     this._isActive = false;
+  }
+
+  /** The element focus returns to: the one focused before, else (once it's gone) the fallback. */
+  private _returnTarget(): HTMLElement | null {
+    const previous = this._previousActiveElement;
+    if (previous && !prop(previous, 'isConnected')) return this._options.fallbackFocus?.() ?? null;
+    return previous && prop(previous, 'focus') ? previous : null;
   }
 
   private _escapeDeactivates(): boolean {

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import './define.js';
 import '../drawer/define.js';
 import '../popover/define.js';
+import '../dropdown/define.js';
 import { dismissAllOverlays, removeOverlaysWithin } from '../../core/overlay-registry.js';
 import { resetStrings, setStrings } from '../../core/strings.js';
 import type { FloatingElement } from './floating.element.js';
@@ -90,6 +91,26 @@ describe('a11y-floating — host role', () => {
     const el = mount({ role: 'complementary', label: 'Tips' });
     expect(el.getAttribute('role')).toBe('complementary');
   });
+
+  it('follows label and announce changes, and gives up only a role it set', () => {
+    const el = mount({}, '<p>Hi</p>');
+    expect(el.hasAttribute('role')).toBe(false);
+    el.setAttribute('label', 'Tips');
+    expect(el.getAttribute('role')).toBe('region');
+    expect(el.getAttribute('aria-label')).toBe('Tips');
+    el.setAttribute('announce', '');
+    expect(el.getAttribute('role')).toBe('status');
+    el.removeAttribute('label');
+    expect(el.getAttribute('role')).toBe('status');
+    expect(el.hasAttribute('aria-label')).toBe(false);
+    el.removeAttribute('announce');
+    expect(el.hasAttribute('role')).toBe(false);
+
+    const authored = mount({ role: 'note' }, '<p>Hi</p>');
+    authored.setAttribute('announce', '');
+    authored.removeAttribute('announce');
+    expect(authored.getAttribute('role')).toBe('note');
+  });
 });
 
 describe('a11y-floating — controls mode', () => {
@@ -153,6 +174,69 @@ describe('a11y-floating — controls mode', () => {
     expect(trigger.getAttribute('aria-haspopup')).toBe('dialog');
     el.remove();
     expect(popover.anchorElement).toBeNull();
+  });
+
+  it('gives a target without an id one, and a non-interactive popover no aria-haspopup', () => {
+    const popover = document.createElement('a11y-popover');
+    document.body.appendChild(popover);
+    const el = mount();
+    el.controlsElement = popover;
+    const trigger = el.querySelector('button')!;
+    expect(popover.id).toMatch(/^a11y-floating-target/);
+    expect(trigger.getAttribute('aria-controls')).toBe(popover.id);
+    expect(trigger.hasAttribute('aria-haspopup')).toBe(false);
+  });
+
+  it('controlsElement wins over controls, and setting it to null goes back to the attribute', () => {
+    const drawer = mountDrawer();
+    const other = document.createElement('a11y-drawer');
+    other.id = 'other';
+    document.body.appendChild(other);
+    const el = mount({ controls: 'nav' });
+    const trigger = el.querySelector('button')!;
+    el.controlsElement = other;
+    expect(el.controlsElement).toBe(other);
+    expect(trigger.getAttribute('aria-controls')).toBe('other');
+    el.controlsElement = null;
+    expect(el.controlsElement).toBe(drawer);
+    expect(trigger.getAttribute('aria-controls')).toBe('nav');
+  });
+
+  it('switches targets when controls changes, unbinding the old one', () => {
+    const drawer = mountDrawer();
+    const other = document.createElement('a11y-drawer') as HTMLElement & { open: boolean };
+    other.id = 'other';
+    document.body.appendChild(other);
+    const el = mount({ controls: 'nav' });
+    const trigger = el.querySelector('button')!;
+    el.setAttribute('controls', 'other');
+    expect(trigger.getAttribute('aria-controls')).toBe('other');
+    trigger.click();
+    expect(other.open).toBe(true);
+    expect(drawer.open).toBe(false);
+  });
+
+  it('leaves an anchorless dropdown to wire the trigger itself: one click opens it once', () => {
+    const dropdown = document.createElement('a11y-dropdown') as HTMLElement & { open: boolean; anchorElement: HTMLElement | null };
+    dropdown.id = 'menu';
+    dropdown.innerHTML = '<button>One</button>';
+    document.body.appendChild(dropdown);
+    const el = mount({ controls: 'menu' });
+    const trigger = el.querySelector('button')!;
+    expect(dropdown.anchorElement).toBe(trigger);
+    expect(trigger.getAttribute('aria-haspopup')).toBe('menu'); // the dropdown's own
+    trigger.click();
+    expect(dropdown.open).toBe(true);
+    el.remove();
+    expect(dropdown.anchorElement).toBeNull();
+  });
+
+  it('does nothing without a target or a trigger', () => {
+    const el = mount({ controls: 'missing' });
+    expect(el.querySelector('button')!.hasAttribute('aria-controls')).toBe(false);
+    mountDrawer();
+    const empty = mount({ controls: 'nav' }, '<p>No button</p>');
+    expect(empty.querySelector('[aria-controls]')).toBeNull();
   });
 });
 
@@ -248,6 +332,181 @@ describe('a11y-floating — expandable mode', () => {
     expect(el.querySelector('.a11y-floating-launcher')).toBeNull();
     expect(el.querySelector('h2')!.parentElement).toBe(el);
   });
+
+  it('keeps a consumer launcher, without its ARIA, when expandable is removed while expanded', () => {
+    const el = mount({ expandable: '', expanded: '' }, '<button data-floating-trigger>Chat</button><p>Hi</p>');
+    const launcher = el.querySelector('[data-floating-trigger]')!;
+    el.removeAttribute('expandable');
+    expect(el.expanded).toBe(false);
+    expect(launcher.isConnected).toBe(true);
+    for (const name of ['aria-controls', 'aria-haspopup', 'aria-expanded']) expect(launcher.hasAttribute(name)).toBe(false);
+    expect(el.querySelector('p')!.parentElement).toBe(el);
+    expect(el.querySelector('.a11y-floating-panel-close')).toBeNull();
+  });
+
+  it('switching to controls mode turns the panel back into content', () => {
+    const drawer = document.createElement('a11y-drawer');
+    drawer.id = 'nav';
+    document.body.appendChild(drawer);
+    const el = mount({ expandable: '' }, '<button>Menu</button><p>Hi</p>');
+    expect(el.querySelector('.a11y-floating-panel')).not.toBeNull();
+    el.setAttribute('controls', 'nav');
+    expect(el.querySelector('.a11y-floating-panel')).toBeNull();
+    expect(el.querySelector('button:not(.a11y-floating-launcher)')!.getAttribute('aria-controls')).toBe('nav');
+  });
+
+  it('relabels the generated launcher and the panel when label or panel-label change', () => {
+    const el = mount({ expandable: '' }, '<p>No heading</p>');
+    const launcher = el.querySelector('.a11y-floating-launcher')!;
+    const panel = el.querySelector<HTMLElement>('.a11y-floating-panel')!;
+    expect(launcher.textContent).toBe('');
+    expect(panel.hasAttribute('aria-label')).toBe(false);
+    el.setAttribute('label', 'Help');
+    expect(launcher.textContent).toBe('Help');
+    expect(panel.getAttribute('aria-label')).toBe('Help');
+    el.setAttribute('panel-label', 'Help panel');
+    expect(panel.getAttribute('aria-label')).toBe('Help panel');
+    expect(el.hasAttribute('role')).toBe(false); // expandable: no region
+  });
+
+  it('names the launcher from the heading without a label', () => {
+    const el = mount({ expandable: '' }, '<h2> Need help? </h2>');
+    expect(el.querySelector('.a11y-floating-launcher')!.textContent).toBe('Need help?');
+  });
+
+  it('renames the close button from close-label', () => {
+    const el = mountExpandable();
+    el.setAttribute('close-label', 'Hide help');
+    expect(el.querySelector('.a11y-floating-panel-close')!.getAttribute('aria-label')).toBe('Hide help');
+  });
+
+  it('focuses the close button when the panel has nothing else to focus', () => {
+    const el = mount({ expandable: '', label: 'Tip' }, '<p>Just text</p>');
+    el.expand();
+    expect(document.activeElement).toBe(el.querySelector('.a11y-floating-panel-close'));
+  });
+
+  it('with trap-focus, read on the next expand, Escape collapses through the trap', () => {
+    const el = mountExpandable();
+    el.setAttribute('trap-focus', '');
+    el.expand();
+    const link = el.querySelector('a')!;
+    expect(document.activeElement).toBe(link);
+    link.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    expect(el.expanded).toBe(false);
+    expect(document.activeElement).toBe(el.querySelector('.a11y-floating-launcher'));
+  });
+
+  it('leaves Escape alone when focus is elsewhere on the page or it was already handled', () => {
+    const outside = document.createElement('button');
+    document.body.appendChild(outside);
+    const el = mountExpandable();
+    el.expand();
+    const handled = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+    handled.preventDefault();
+    document.dispatchEvent(handled);
+    expect(el.expanded).toBe(true);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    expect(el.expanded).toBe(true);
+    outside.focus();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(el.expanded).toBe(true);
+  });
+
+  it('collapses when removed while expanded, without moving focus', () => {
+    const el = mountExpandable();
+    el.expand();
+    const onClose = vi.fn();
+    el.onClose = onClose;
+    el.remove();
+    expect(el.expanded).toBe(false);
+    expect(onClose).toHaveBeenCalledWith('collapse');
+  });
+
+  it('keeps a click listener on <html> while expanded, so WebKit fires click for a tap on empty space', () => {
+    const add = vi.spyOn(document.documentElement, 'addEventListener');
+    const remove = vi.spyOn(document.documentElement, 'removeEventListener');
+    const clickListeners = (spy: typeof add) => spy.mock.calls.filter(([type]) => type === 'click').map(([, fn]) => fn);
+    try {
+      const first = mountExpandable();
+      const second = mountExpandable();
+      first.expand();
+      second.expand();
+      const [firstFn, secondFn] = clickListeners(add);
+      expect(clickListeners(add)).toHaveLength(2);
+      expect(firstFn).not.toBe(secondFn); // one each: collapsing one leaves the other's in place
+      first.collapse();
+      expect(clickListeners(remove)).toEqual([firstFn]);
+      second.collapse();
+      expect(clickListeners(remove)).toEqual([firstFn, secondFn]);
+    } finally {
+      add.mockRestore();
+      remove.mockRestore();
+    }
+  });
+
+  describe('with a dropdown opened from the panel', () => {
+    type Openable = HTMLElement & { open: boolean };
+    function mountWithDropdown(): { el: FloatingElement; dropdown: Openable } {
+      const el = mount(
+        { expandable: '', label: 'Help' },
+        `<h2>Help</h2><button id="d-trigger">Actions</button>
+         <a11y-dropdown id="d" anchor="d-trigger"><button role="menuitem">Edit</button></a11y-dropdown>`,
+      );
+      return { el, dropdown: document.getElementById('d') as Openable };
+    }
+
+    it('a click on one of its items does not collapse the panel', () => {
+      vi.useFakeTimers();
+      try {
+        const { el, dropdown } = mountWithDropdown();
+        el.expand();
+        vi.advanceTimersByTime(0); // the outside-click listener is bound on the next tick
+        dropdown.open = true;
+        vi.advanceTimersByTime(0);
+        dropdown.querySelector<HTMLElement>('[role="menuitem"]')!.click();
+        expect(dropdown.open).toBe(false);
+        expect(el.expanded).toBe(true);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('Escape closes the dropdown first, then the panel', () => {
+      const { el, dropdown } = mountWithDropdown();
+      el.expand();
+      dropdown.open = true;
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      expect(dropdown.open).toBe(false);
+      expect(el.expanded).toBe(true);
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      expect(el.expanded).toBe(false);
+    });
+  });
+
+  it('a click outside whose propagation the page stops leaves the panel expanded', async () => {
+    const outside = document.createElement('button');
+    outside.addEventListener('click', (e) => e.stopPropagation());
+    document.body.appendChild(outside);
+    const el = mountExpandable();
+    el.expand();
+    await flush();
+    outside.click();
+    expect(el.expanded).toBe(true);
+    document.body.click();
+    expect(el.expanded).toBe(false);
+  });
+
+  it('expanding again before the panel finished hiding keeps it shown', () => {
+    const el = mountExpandable();
+    const panel = el.querySelector<HTMLElement>('.a11y-floating-panel')!;
+    panel.style.transition = 'opacity 1s';
+    el.expand();
+    el.collapse();
+    el.expand();
+    expect(panel.hidden).toBe(false);
+    expect(el.expand()).toBeUndefined(); // already expanded: no-op
+  });
 });
 
 describe('a11y-floating — dismissible', () => {
@@ -287,6 +546,35 @@ describe('a11y-floating — dismissible', () => {
     el.addEventListener('a11y-floating-dismiss', (e) => e.preventDefault());
     el.dismiss();
     expect(el.hidden).toBe(false);
+  });
+
+  it('adds and removes the dismiss button with dismissible', () => {
+    const el = mount({}, '<p>Hi</p>');
+    el.setAttribute('dismissible', '');
+    expect(el.querySelector('.a11y-floating-dismiss')).not.toBeNull();
+    el.removeAttribute('dismissible');
+    expect(el.querySelector('.a11y-floating-dismiss')).toBeNull();
+  });
+
+  it('dismiss() does nothing when already hidden', () => {
+    const el = mount({ dismissible: '' }, '<p>Hi</p>');
+    const listener = vi.fn();
+    el.addEventListener('a11y-floating-dismiss', listener);
+    el.hidden = true;
+    el.dismiss();
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it('blurs rather than focusing a removed origin', () => {
+    const outside = document.createElement('button');
+    document.body.appendChild(outside);
+    const el = mount({ dismissible: '' }, '<p>Hi</p>');
+    outside.focus();
+    const btn = el.querySelector<HTMLButtonElement>('.a11y-floating-dismiss')!;
+    btn.focus();
+    outside.remove();
+    btn.click();
+    expect(document.activeElement).toBe(document.body);
   });
 
   it('returns focus to where it came from', () => {
@@ -335,5 +623,43 @@ describe('a11y-floating — hide-on-scroll', () => {
     el.querySelector('button')!.focus();
     scrollTo(100);
     expect(el.classList.contains('a11y-floating--scrolled-away')).toBe(false);
+  });
+
+  it('starts and stops listening when hide-on-scroll changes', () => {
+    const el = mount();
+    el.setAttribute('hide-on-scroll', '');
+    el.setAttribute('trap-focus', ''); // no effect until an expand
+    scrollTo(100);
+    expect(el.classList.contains('a11y-floating--scrolled-away')).toBe(true);
+    el.removeAttribute('hide-on-scroll');
+    expect(el.classList.contains('a11y-floating--scrolled-away')).toBe(false);
+    scrollTo(300);
+    expect(el.classList.contains('a11y-floating--scrolled-away')).toBe(false);
+  });
+});
+
+describe('a11y-floating — upgraded while the page is parsing', () => {
+  it('sets up once the document is parsed', () => {
+    const drawer = document.createElement('a11y-drawer');
+    drawer.id = 'late';
+    const state = vi.spyOn(Document.prototype, 'readyState', 'get').mockReturnValue('loading');
+    const el = mount({ controls: 'late', label: 'Menu' });
+    expect(el.hasAttribute('role')).toBe(false); // not set up yet
+    document.body.appendChild(drawer); // authored after the element
+    state.mockReturnValue('complete');
+    document.dispatchEvent(new Event('DOMContentLoaded'));
+    expect(el.getAttribute('role')).toBe('region');
+    expect(el.querySelector('button')!.getAttribute('aria-controls')).toBe('late');
+    state.mockRestore();
+  });
+
+  it('skips the setup when removed before the document is parsed', () => {
+    const state = vi.spyOn(Document.prototype, 'readyState', 'get').mockReturnValue('loading');
+    const el = mount({ label: 'Menu' });
+    el.remove();
+    state.mockReturnValue('complete');
+    document.dispatchEvent(new Event('DOMContentLoaded'));
+    expect(el.hasAttribute('role')).toBe(false);
+    state.mockRestore();
   });
 });

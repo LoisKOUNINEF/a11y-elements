@@ -1,4 +1,4 @@
-import { A11yElement } from './a11y-element.js';
+import { A11yBaseElement } from './a11y-base-element.js';
 import {
   registerOpenOverlay,
   unregisterOpenOverlay,
@@ -18,8 +18,8 @@ import { doc } from './safe-dom.js';
  * `<dialog open>` — with `show()`/`close()` as thin convenience wrappers
  * around that same attribute, not a separate imperative lifecycle.
  *
- * Unlike `A11yElement`, this base does **not** replace its children with
- * `render()`'s nodes on every attribute change: many overlays (modal, popover,
+ * Unlike `A11yElement`, this base has no render pipeline (it's built on
+ * `A11yBaseElement`): many overlays (modal, popover,
  * tooltip) wrap real consumer-authored light-DOM children as their content,
  * and replacing the children would destroy that content. Instead, each
  * concrete overlay is fully responsible for its own DOM in `_show()`/`_hide()`
@@ -40,18 +40,12 @@ import { doc } from './safe-dom.js';
  * along with the subtree it was authored in.
  *
  * **Reparenting `this`** (modal/anchored overlays move `this` into
- * wrapper/backdrop chrome they build): moving an already-connected custom
- * element to a *different* parent — even one that's also already connected —
- * still fires `disconnectedCallback` then `connectedCallback` again (the DOM
- * spec's insertion algorithm removes-then-inserts when a node already has a
- * parent; this is not specific to jsdom). Left unguarded, that nested
- * `connectedCallback` calls `_show()` again while the outer `_show()` call
- * that triggered the move is still on the stack — infinite recursion (a real
- * bug this hit once). Subclasses must move `this` via `_moveSelfTo()` below,
- * never a raw `appendChild`/`insertBefore` — it suppresses exactly that
- * reentrant churn.
+ * wrapper/backdrop chrome they build): subclasses must move `this` via
+ * `_moveSelfTo()`, never a raw `appendChild`/`insertBefore`. Unguarded, the
+ * connectedCallback the move refires would call `_show()` again while the
+ * outer `_show()` is still on the stack. See `A11yBaseElement._moveSelfTo()`.
  */
-export abstract class A11yOverlayElement extends A11yElement {
+export abstract class A11yOverlayElement extends A11yBaseElement {
   static get observedAttributes(): string[] {
     return ['open'];
   }
@@ -63,7 +57,9 @@ export abstract class A11yOverlayElement extends A11yElement {
    * `this` detached instead of moving it back to `document.body`.
    */
   protected _detaching = false;
-  private _internalMove = false;
+  /** Called once it's hidden (after any close transition), with why it closed: see `close()`. */
+  declare onClose?: (reason: OverlayCloseReason) => void;
+
   /** Why the current close happened, reported by `_onHidden()` — see `close()`. */
   protected _closeReason: OverlayCloseReason = 'api';
 
@@ -76,9 +72,8 @@ export abstract class A11yOverlayElement extends A11yElement {
   }
 
   override connectedCallback(): void {
-    if (this._internalMove) return; // reparented by our own _moveSelfTo() — not a real connect event
-    this._initConnect();
-    this._connected = true;
+    if (this._isMovingSelf) return; // reparented by our own _moveSelfTo() — not a real connect event
+    super.connectedCallback();
     this._portalToBody();
     this.onConnect?.();
     if (!this.open) return;
@@ -86,12 +81,11 @@ export abstract class A11yOverlayElement extends A11yElement {
     // synchronously ahead of the markup) connects before its children are
     // parsed — defer the initial show until the document is, so `_show()`
     // sees the real content (heading, focusable elements).
-    if (doc.readyState === 'loading') this.afterParse(() => this._showIfStillOpen());
-    else this._show();
+    this.afterParse(() => this._showIfStillOpen());
   }
 
   override disconnectedCallback(): void {
-    if (this._internalMove) return; // reparented by our own _moveSelfTo() — not a real disconnect event
+    if (this._isMovingSelf) return; // reparented by our own _moveSelfTo() — not a real disconnect event
     if (this._isShowing) {
       this._closeReason = 'removed';
       this._detaching = true;
@@ -126,11 +120,6 @@ export abstract class A11yOverlayElement extends A11yElement {
   /** Called for every observed attribute other than `open` that changes while connected. */
   protected onAttributeChanged?(name: string): void;
 
-  /** Runs `callback` once the document has finished parsing (never, if it already has — call sites handle that case directly). */
-  protected afterParse(callback: () => void): void {
-    if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', callback, { once: true });
-  }
-
   private _showIfStillOpen(): void {
     if (this._connected && this.open && !this._isShowing) this._show();
   }
@@ -158,22 +147,14 @@ export abstract class A11yOverlayElement extends A11yElement {
   }
 
   /**
-   * Moves `this` to be the last child of `newParent`, suppressing the
-   * connected/disconnected lifecycle churn that a plain `appendChild` would
-   * trigger (see the class doc). Use this — never a raw `appendChild`/
-   * `insertBefore` on `this` — anywhere a subclass reparents itself while
-   * building or tearing down wrapper/backdrop chrome.
+   * `A11yBaseElement._moveSelfTo()`, which every reparenting of `this` while
+   * building or tearing down wrapper/backdrop chrome must go through.
    */
-  protected _moveSelfTo(newParent: Node): void {
+  protected override _moveSelfTo(newParent: Node): void {
     // Moving into its open chrome (or back to <body>): drop any `inert` a modal
     // opened earlier put on this element while it sat closed in <body>.
     releaseInert(this);
-    this._internalMove = true;
-    try {
-      newParent.appendChild(this);
-    } finally {
-      this._internalMove = false;
-    }
+    super._moveSelfTo(newParent);
   }
 
   /** Build/animate in whatever DOM this overlay needs, then call `_onShown()`. */
@@ -195,22 +176,13 @@ export abstract class A11yOverlayElement extends A11yElement {
     emitOverlayOpen(name, { element: this });
   }
 
-  /** Subclasses calling `onClose` read the reason here, before `super._onHidden()` resets it. */
+  /** Marks it hidden, then reports why: the `a11y-overlay-close` event, then `onClose`. */
   protected _onHidden(name: string = this.tagName.toLowerCase()): void {
     const reason = this._closeReason;
     this._closeReason = 'api';
     this._isShowing = false;
     unregisterOpenOverlay(this);
     emitOverlayClose(name, { element: this, reason });
-  }
-
-  /**
-   * Unused by overlays — content is managed explicitly by each concrete
-   * overlay in `_show()`/`_hide()`, never auto-replaced from `render()`,
-   * so that consumer-authored light-DOM children survive. Present only to
-   * satisfy `A11yElement`'s abstract contract.
-   */
-  protected override render(): null {
-    return null;
+    this.onClose?.(reason);
   }
 }

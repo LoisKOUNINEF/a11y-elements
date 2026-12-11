@@ -48,6 +48,8 @@ export interface A11yStrings {
   fileAdded: string;
   /** Announced when `<a11y-file-input>` adds several files; `{count}` is how many. */
   filesAdded: string;
+  /** Announced when `<a11y-file-input>` skips a file it already lists; `{name}` is its name. */
+  fileAlreadyAdded: string;
   /** Announced when `<a11y-file-input>` removes a file; `{name}` is its name. */
   fileRemoved: string;
   /** Shown and announced for a file `accept` rules out; `{name}` is its name. */
@@ -104,6 +106,7 @@ export const DEFAULT_STRINGS: Readonly<A11yStrings> = Object.freeze({
   removeFile: 'Remove {name}',
   fileAdded: '{name} added',
   filesAdded: '{count} files added',
+  fileAlreadyAdded: '{name} is already in the list',
   fileRemoved: '{name} removed',
   fileTypeRejected: '{name} wasn’t added: this type of file isn’t allowed',
   fileSizeRejected: '{name} wasn’t added: it’s larger than {maxSize}',
@@ -139,18 +142,23 @@ const strings: A11yStrings = (store[STRINGS_KEY] ??= { ...DEFAULT_STRINGS });
 // A store created by an older bundle on the same page predates newer keys.
 for (const [key, value] of Object.entries(DEFAULT_STRINGS) as [keyof A11yStrings, string][]) strings[key] ??= value;
 
+/** Tells mounted elements to relabel themselves; nothing to tell without a DOM (server-side configuration). */
+function notifyChange(): void {
+  if (typeof document !== 'undefined') doc.dispatchEvent(new Event(STRINGS_CHANGE_EVENT));
+}
+
 /** Overrides some or all built-in strings, page-wide. Elements already on the page update right away. */
 export function setStrings(partial: Partial<A11yStrings>): void {
   for (const [key, value] of Object.entries(partial) as [keyof A11yStrings, string | undefined][]) {
     if (Object.hasOwn(DEFAULT_STRINGS, key) && typeof value === 'string') strings[key] = value;
   }
-  doc.dispatchEvent(new Event(STRINGS_CHANGE_EVENT));
+  notifyChange();
 }
 
 /** Restores every built-in string to its English default. */
 export function resetStrings(): void {
   Object.assign(strings, DEFAULT_STRINGS);
-  doc.dispatchEvent(new Event(STRINGS_CHANGE_EVENT));
+  notifyChange();
 }
 
 export function getString(key: keyof A11yStrings): string {

@@ -1,5 +1,4 @@
 import { A11yModalOverlayElement } from '../core/a11y-modal-overlay-element.js';
-import type { OverlayCloseReason } from '../../core/overlay-registry.js';
 
 /**
  * A modal that cannot be dismissed except programmatically — no close
@@ -15,7 +14,6 @@ import type { OverlayCloseReason } from '../../core/overlay-registry.js';
  * ```
  */
 export class EmergencyDialogElement extends A11yModalOverlayElement {
-  declare onClose?: (reason: OverlayCloseReason) => void;
 
   override get dismissible(): boolean {
     return false;
@@ -31,11 +29,5 @@ export class EmergencyDialogElement extends A11yModalOverlayElement {
     const el = super.createWrapper();
     el.classList.add('a11y-emergency-dialog-wrapper');
     return el;
-  }
-
-  protected override _onHidden(name?: string): void {
-    const reason = this._closeReason;
-    super._onHidden(name);
-    this.onClose?.(reason);
   }
 }

@@ -153,4 +153,26 @@ describe('a11y-radio-group', () => {
     el.setValue('team');
     expect(el.getValue()).toBe('team');
   });
+
+  it('moves the host aria-label onto the fieldset: the host has no role, so it may not carry a name', async () => {
+    const el = mount();
+    el.setAttribute('aria-label', 'First');
+    await flush();
+    const fieldset = el.querySelector('fieldset')!;
+    expect(el.hasAttribute('aria-label')).toBe(false);
+    expect(fieldset.getAttribute('aria-label')).toBe('First');
+    el.setAttribute('aria-label', 'Second');
+    await flush();
+    expect(el.hasAttribute('aria-label')).toBe(false);
+    expect(fieldset.getAttribute('aria-label')).toBe('Second');
+  });
+
+  it('setValue() with a value no option has clears the selection, like a <select>', () => {
+    const el = mount();
+    el.setValue(el.querySelector<HTMLInputElement>('input[type="radio"]')!.value);
+    expect(el.getValue()).not.toBe('');
+    el.setValue('');
+    expect(el.getValue()).toBe('');
+    expect(el.querySelectorAll('input:checked')).toHaveLength(0);
+  });
 });

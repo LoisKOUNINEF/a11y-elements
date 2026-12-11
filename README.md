@@ -226,6 +226,7 @@ setStrings({
 | `selectedFiles` | `Selected files` | the name of `<a11y-file-input>`'s file list | — |
 | `remove` / `removeFile` | `Remove` / `Remove {name}` | the visible text / accessible name of each remove button of `<a11y-file-input>` | — |
 | `fileAdded` / `filesAdded` | `{name} added` / `{count} files added` | what `<a11y-file-input>` announces after a pick or a drop | — |
+| `fileAlreadyAdded` | `{name} is already in the list` | what `<a11y-file-input>` announces for a picked or dropped file it already lists (same name, size, type and date) | — |
 | `fileRemoved` | `{name} removed` | what `<a11y-file-input>` announces after a removal | — |
 | `fileTypeRejected` | `{name} wasn’t added: this type of file isn’t allowed` | a file `accept` rules out | `type-rejected-message` |
 | `fileSizeRejected` | `{name} wasn’t added: it’s larger than {maxSize}` | a file over `max-size` | `size-rejected-message` |
@@ -353,6 +354,17 @@ Wraps a real `<input type="checkbox">` in a `<label>` with a visible label text.
 </a11y-checkbox>
 ```
 
+For a label with links or other markup, wrap the input in your own `<label>` inside the element, with the text in `<span class="a11y-checkbox__label">`. The element uses your label instead of adding its own, and styles it the same way:
+
+```html
+<a11y-checkbox>
+    <label>
+        <input type="checkbox" name="terms" required>
+        <span class="a11y-checkbox__label">I accept the <a href="/terms">terms</a></span>
+    </label>
+</a11y-checkbox>
+```
+
 ```ts
 import 'a11y-elements/components/checkbox';
 import type { CheckboxElement } from 'a11y-elements/components/checkbox/element';
@@ -415,7 +427,7 @@ group.onChange = (values) => console.log('toppings:', values);
 | Name | Kind | Default | Description |
 | --- | --- | --- | --- |
 | `legend` | attribute | — | Visible group label. |
-| `aria-label` | attribute | — | Group name when there's no `legend`. |
+| `aria-label` | attribute | — | Group name when there's no `legend`. Moved onto the `<fieldset>`: the host has no role, so it may not carry a name. Set it again to change it, or to `""` to remove it. |
 | `disabled` | attribute | absent | Disables every option (through the fieldset). |
 | `select-all` | attribute | absent | Adds the "Select all" checkbox after the legend. |
 | `select-all-label` | attribute | `Select all` | Its text; also `setStrings({ selectAll })`. |
@@ -530,7 +542,7 @@ The hint and error use the [shared field variables](#a11y-input).
 
 ### `a11y-focusable`
 
-Makes a non-button element behave like a button: `role="button"`, `tabindex="0"` (unless you set your own), and Enter/Space on the element itself fire a real `click`, so one `click` listener covers mouse and keyboard. Keys pressed in a control nested inside are left to that control, and nothing fires while `aria-disabled="true"`. Prefer a real `<button>` whenever you can.
+Makes a non-button element behave like a button: `role="button"`, `tabindex="0"` (unless you set your own), and Enter/Space on the element itself fire a real `click`, so one `click` listener covers mouse and keyboard. Keys pressed in a control nested inside are left to that control, and nothing fires while `aria-disabled="true"`: no `click` from the keyboard or the pointer. Prefer a real `<button>` whenever you can.
 
 It's for **actions**. Cards that go to another page should use [`<a11y-card-link>`](#a11y-card-link) or a plain `<a href>`: a button role, Space activation and no `href` mislead screen-reader users and break "Open in new tab".
 
@@ -542,7 +554,7 @@ It's for **actions**. Cards that go to another page should use [`<a11y-card-link
 
 | Name | Kind | Default | Description |
 | --- | --- | --- | --- |
-| `aria-label` | attribute | — | Accessible name. Without it (or visible text), a console warning is logged. |
+| `aria-label` | attribute | — | Accessible name. Without it, `aria-labelledby`, `title` or visible text, a console warning is logged. |
 
 No CSS variables.
 
@@ -622,6 +634,15 @@ a11y-input:state(dirty) { … }                          /* edited at least once
 ```
 
 Where `:state()` isn't supported, style `input[aria-invalid="true"]` instead.
+
+**Disabled fields.** Inside a `<fieldset disabled>`, the host matches `:disabled` too, natively, so the label and hints can follow the input:
+
+```css
+a11y-input:disabled > a11y-label,
+a11y-input:disabled > a11y-hint { opacity: 0.6; }
+```
+
+A disabled field counts as valid: its error hides while the fieldset is disabled and comes back once it's enabled. This works the same on `<a11y-textarea>` and `<a11y-file-input>`.
 
 Checkbox, radio, range, color, file, hidden and button inputs are left alone: use `<a11y-checkbox>`, `<a11y-checkbox-group>`, `<a11y-radio-group>`, … for those.
 
@@ -842,7 +863,7 @@ A labelled progress bar around a native `<progress>`. Without `value`, it shows 
 | `value` | attribute / property | — | Current value; absent, empty or not a number means indeterminate. |
 | `max` | attribute / property | `100` | Maximum value; `100` unless it's a positive number. |
 | `label` | attribute | — | Visible label, used as the accessible name. |
-| `aria-label` | attribute | `Progress` | Accessible name when there's no visible `label`. The default can be [translated](#translating-built-in-strings). |
+| `aria-label` | attribute | `Progress` | Accessible name when there's no visible `label`. Moved onto the `<progress>`: the host has no role, so it may not carry a name. Set it again to change it, or to `""` to remove it. The default can be [translated](#translating-built-in-strings). |
 
 <details>
 <summary>CSS variables</summary>
@@ -877,10 +898,10 @@ Wraps your radios in a `<fieldset>` with a `<legend>`. Give every radio the same
 | Name | Kind | Default | Description |
 | --- | --- | --- | --- |
 | `legend` | attribute | — | Visible group label. |
-| `aria-label` | attribute | — | Group name when there's no `legend`. |
+| `aria-label` | attribute | — | Group name when there's no `legend`. Moved onto the `<fieldset>`: the host has no role, so it may not carry a name. Set it again to change it, or to `""` to remove it. |
 | `disabled` | attribute | absent | Disables every option (through the fieldset). |
 | `onChange` | callback | — | `(value: string) => void`, called when an option is checked. |
-| `getValue()` / `setValue(value)` | method | — | Reads the checked value / checks the option with that value. |
+| `getValue()` / `setValue(value)` | method | — | Reads the checked value / checks the option with that value. A value no option has (`''`) clears the selection. |
 
 <details>
 <summary>CSS variables</summary>
@@ -995,6 +1016,8 @@ Wraps a real `<select>` in a `<label>` with a visible label text. Options and ke
 </a11y-select>
 ```
 
+For a rich label, wrap the `<select>` in your own `<label>` as with `<a11y-checkbox>`, the text in `<span class="a11y-select__label">` before it.
+
 | Name | Kind | Default | Description |
 | --- | --- | --- | --- |
 | `label` | attribute | — | Visible label text. |
@@ -1045,7 +1068,7 @@ A loading placeholder, hidden from assistive tech.
 | Name | Kind | Default | Description |
 | --- | --- | --- | --- |
 | `variant` | attribute / property | `rect` | `rect`, `circle` or `text`. |
-| `lines` | attribute / property | `1` | Number of lines, for `variant="text"`. |
+| `lines` | attribute / property | `1` | Number of lines, for `variant="text"`: a whole number up to 50. |
 | `width` | attribute | — | Sets `--a11y-skeleton-width`. |
 | `height` | attribute | — | Sets `--a11y-skeleton-height`. |
 
@@ -1120,6 +1143,8 @@ Like `<a11y-checkbox>`, but the input gets `role="switch"`.
 </a11y-switch>
 ```
 
+For a rich label, wrap the input in your own `<label>` as with `<a11y-checkbox>`, the text in `<span class="a11y-switch__label">`.
+
 | Name | Kind | Default | Description |
 | --- | --- | --- | --- |
 | `label` | attribute | — | Visible label text. |
@@ -1172,7 +1197,7 @@ Turns your own tab buttons and panels into the WAI-ARIA Tabs pattern (automatic 
 
 * Sets the roles, `aria-selected`, `aria-controls`/`aria-labelledby` (ids generated when missing) and a roving `tabindex`. Hidden panels get `hidden`. A panel gets `tabindex="0"` unless it already has a `tabindex`.
 * Arrow keys move the selection and focus (Left/Right, or Up/Down with `orientation="vertical"`, mirrored in right-to-left text). Home/End go to the first/last tab. Disabled tabs (`disabled` or `aria-disabled="true"`) are skipped.
-* A same-page link (`<a href="#id">`, with or without `<a11y-anchor>`) whose target is in a hidden panel selects that panel first. So do `hashchange` and the page's initial hash, even when its target is added after the element connects (it's then scrolled into view).
+* A same-page link (`<a href="#id">`, or this page's own URL with `#id`; in the page or in a shadow root; with or without `<a11y-anchor>`) whose target is in a hidden panel selects that panel first. So do `hashchange` and the page's initial hash, even when its target is added after the element connects (it's then scrolled into view).
 * Tabs and panels inside a nested `<a11y-tabs>` belong to it.
 
 | Name | Kind | Default | Description |
@@ -1247,13 +1272,14 @@ Turns your own nested lists into the WAI-ARIA Tree View pattern. Items are the `
   * Shift+Space or a Shift+click adds every visible item from the last one toggled to this one. A Shift+click doesn't activate.
   * Shift+Up/Down move focus and select both the item left and the one reached.
   * Ctrl+Shift+Home/End select from the focused item to the first/last visible item, and move focus there.
-  * Ctrl/Cmd+A selects every visible item, instead of the page's text.
+  * Ctrl/Cmd+A selects every visible item, instead of the page's text. When they're all selected already, it unselects everything, items in closed groups too, and "0 selected" is announced.
   * Enter activates without changing the selection.
   * Each toggle is announced ("Apple selected", "Apple deselected"), because VoiceOver doesn't read a focused item's changed `aria-selected`. After a range or select all, the new count is announced ("4 selected").
   * The selection is kept by key, so items stay selected through re-renders, in closed groups, and when a lazy tree removes and later re-renders them. `data-tree-selected` on an item selects it initially (read once per key, like `data-tree-expanded`).
 * Focus and open state follow each item's key (`data-tree-item="key"`), so they survive re-rendering items with the same keys. When the focused item disappears, or ends up in a closed group, focus goes to its nearest visible ancestor.
 * Works inside an open shadow root. Items inside a nested `<a11y-tree>` belong to it.
 * No interactive content inside items: keys pressed there are left to it, but the tree's keyboard model doesn't reach it.
+* When users often clear large selections, put a "Clear selection" button outside the tree (items can't hold one): set `tree.selectedKeys = []` and `announce()` the result, since setting it fires no event.
 
 **Lazy children.** Render a parent's children when it opens. `onToggle` and `a11y-tree-toggle` fire on every open/close, whether from the user or the API:
 
@@ -1376,6 +1402,7 @@ No attributes or CSS variables. The class `a11y-visually-hidden` is also usable 
   | `api` | `close()`, `open = false` or removing `open` |
 
   `close(reason)` also takes a reason, for your own close buttons. `<a11y-floating>` passes `element` but no `reason`.
+* **`onClose`:** a callback, called with the same `reason` right after `a11y-overlay-close`, once the close transition has finished (`<a11y-floating>` has its own, see there).
 * **`dismissAllOverlays()`** closes every open overlay (e.g. on navigation). It's exported from `a11y-elements/core` and from every overlay's `define.js`.
 * **Except `<a11y-floating>`**, which is visible by default and has no `open`: `dismissAllOverlays()` only collapses its expanded panel. See [`a11y-floating`](#a11y-floating).
 * **Live regions under a modal:** while a modal, drawer or emergency dialog is open, its dialog owns (`aria-owns`) the toast, banner and `announce()` regions, so screen readers that ignore what's outside an `aria-modal` dialog still read them. See [Reliability](#reliability).
@@ -1425,6 +1452,7 @@ They also share:
 * `non-dismissible`, `dialog-label` (and `fullscreen` / `edge`) also apply when changed while it's open.
 * On open, focus moves to `initial-focus` if set, else to a descendant with `autofocus`, else to the first focusable element. That's the × close button when it's dismissible.
 * That focus is given once the dialog is shown, after its open transition. Until then focus is on the dialog itself: VoiceOver misses a focus given while the dialog is just inserted, and then reads nothing in it. If the user moves focus meanwhile, it's left there.
+* On close, focus goes back to the element that had it before opening. If that element left the page meanwhile (say the dialog deleted the list item whose button opened it), focus goes to `fallback-focus` instead, else it's lost to `<body>`.
 * The dialog is named after its first heading (`aria-labelledby`), or `dialog-label`.
 
 | Name | Kind | Default | Description |
@@ -1433,6 +1461,7 @@ They also share:
 | `dialog-label` | attribute | — | Accessible name (`aria-label`) when there's no heading. |
 | `close-label` | attribute | `Close dialog` | Accessible name of the × close button. See [Translating built-in strings](#translating-built-in-strings). |
 | `initial-focus` | attribute | — | The element to focus on open: an `id`, else a selector, looked up inside the dialog. Ignored if it's missing or can't take focus. |
+| `fallback-focus` | attribute | — | The element to focus on close when the one that opened the dialog is gone: an `id`, else a selector, looked up in the document. Give it `tabindex="-1"` if it isn't focusable (a heading, say). |
 | `dismissible` | property (read-only) | `true` | Inverse of `non-dismissible`. |
 | `onClose` | callback | — | Called once the close transition has finished, with the close [`reason`](#common-to-all-overlays). |
 
@@ -1442,11 +1471,13 @@ They also share:
 
 They are positioned next to an anchor. They flip to the opposite side when there isn't room, and close on a click outside or Escape.
 
+The anchor is looked up by `id` whenever it changes: when your framework re-renders it as a new element with the same `id`, when it's added after the overlay, or when an element gets that `id` later, listeners and ARIA (`aria-describedby`, `aria-expanded`…) move to the new one.
+
 | Name | Kind | Default | Description |
 | --- | --- | --- | --- |
 | `anchor` | attribute | — | `id` of the anchor element. |
 | `anchorElement` | property | — | The anchor element itself (takes precedence over `anchor`). |
-| `placement` | attribute | `bottom` | `top`, `bottom`, `left` or `right`, optionally with `-start` / `-end` (e.g. `bottom-start`). |
+| `placement` | attribute | `bottom` | `top`, `bottom`, `left` or `right`, optionally with `-start` / `-end` (e.g. `bottom-start`). On the top and bottom sides, start and end follow the anchor's text direction: `-start` lines up the left edges, or the right edges in right-to-left text. An unknown side falls back to `bottom`, an unknown alignment is ignored. |
 | `offset` | attribute | `8` | Gap to the anchor, in px. |
 | `updatePosition()` | method | — | Recomputes the position (it already follows scroll, resize and size changes). |
 
@@ -1454,7 +1485,19 @@ They are positioned next to an anchor. They flip to the opposite side when there
 
 #### Menus (`<a11y-dropdown>`, `<a11y-context-menu>`)
 
-Items are your own children with `role="menuitem"`. Arrow keys, Home and End move between them, and Enter/Space fire a real `click`. The menu closes after an item is clicked or when focus leaves it. Mark an item `aria-disabled="true"` (or, on a `<button>`, `disabled`) to skip it.
+Items are your own children with `role="menuitem"`, `"menuitemcheckbox"` or `"menuitemradio"`. Arrow keys, Home and End move between them, typing a letter moves to the next item whose name starts with it (repeat it to cycle, or type a few letters quickly), and Enter/Space fire a real `click`. The menu closes after an item is clicked or when focus leaves it. Mark an item `aria-disabled="true"` (or, on a `<button>`, `disabled`) to skip it: the keyboard passes over it, and a click on it reaches none of its listeners.
+
+Checkbox and radio items keep their own `aria-checked`, and show a ✓ or ● when checked. A click or Enter toggles a checkbox item, or checks a radio item and unchecks the other radio items of its `role="group"` (or of the menu, outside a group), then closes the menu. Space does the same but keeps the menu open, to set several in a row. Your click listener already sees the new `aria-checked`, and `preventDefault()` in it undoes the change.
+
+```html
+<a11y-dropdown anchor="view-btn">
+    <div role="menuitemcheckbox" aria-checked="true">Word wrap</div>
+    <div role="group" aria-label="Text size">
+        <div role="menuitemradio" aria-checked="true">Small</div>
+        <div role="menuitemradio">Large</div>
+    </div>
+</a11y-dropdown>
+```
 
 <details>
 <summary>CSS variables shared by anchored overlays and menus</summary>
@@ -1463,6 +1506,7 @@ Items are your own children with `role="menuitem"`. Arrow keys, Home and End mov
 | --- | --- |
 | `--a11y-anchored-overlay-initial-scale` | `0.97` |
 | `--a11y-anchored-overlay-transition-duration` | `0.15s` |
+| `--a11y-menu-item-check-width` | `1.5em` |
 | `--a11y-menu-item-color-background` | `#ffffff` |
 | `--a11y-menu-item-color-secondary-hover` | `#4b5563` |
 | `--a11y-menu-item-color-text` | `#111827` |
@@ -1556,7 +1600,7 @@ A panel that slides in from a screen edge. Behaves like `<a11y-modal>` (see [Dia
 | --- | --- | --- | --- |
 | `edge` | attribute / property (read-only) | `right` | `left`, `right`, `top` or `bottom`. Read when the drawer opens. |
 
-Also takes the shared [dialog](#dialogs) options: `non-dismissible`, `dialog-label`, `close-label`, `initial-focus`, `dismissible` and `onClose`. See [Common to all overlays](#common-to-all-overlays) for `open`, `show()` / `close()`, the open/close events and `dismissAllOverlays()`.
+Also takes the shared [dialog](#dialogs) options: `non-dismissible`, `dialog-label`, `close-label`, `initial-focus`, `fallback-focus`, `dismissible` and `onClose`. See [Common to all overlays](#common-to-all-overlays) for `open`, `show()` / `close()`, the open/close events and `dismissAllOverlays()`.
 
 <details>
 <summary>CSS variables</summary>
@@ -1581,7 +1625,7 @@ The close button uses the modal's `--a11y-modal-close-button-size` and `--a11y-m
 
 ### `a11y-dropdown`
 
-A menu attached to a trigger button. The anchor is the trigger: clicking it toggles the menu, and it gets `aria-haspopup`, `aria-controls` and `aria-expanded`. See [Anchored overlays](#anchored-overlays) and [Menus](#menus).
+A menu attached to a trigger button. The anchor is the trigger: clicking it toggles the menu, ↓ / ↑ open it on its first / last item, and it gets `aria-haspopup`, `aria-controls` and `aria-expanded`. See [Anchored overlays](#anchored-overlays) and [Menus](#menus).
 
 ```html
 <button id="actions-btn">Actions</button>
@@ -1592,7 +1636,7 @@ A menu attached to a trigger button. The anchor is the trigger: clicking it togg
 </a11y-dropdown>
 ```
 
-No attributes of its own. It takes the shared [anchored-overlay](#anchored-overlays) options: `anchor` / `anchorElement`, `placement`, `offset` and `updatePosition()`, so e.g. `placement="top-end" offset="4"` opens it above the trigger, right-aligned, 4px away. Items follow the [menu](#menus) keyboard behavior. See [Common to all overlays](#common-to-all-overlays) for `open`, `show()` / `close()`, the open/close events and `dismissAllOverlays()`.
+No attributes of its own. It takes the shared [anchored-overlay](#anchored-overlays) options: `anchor` / `anchorElement`, `placement`, `offset` and `updatePosition()`, so e.g. `placement="top-end" offset="4"` opens it above the trigger, aligned to its end (its right edge in left-to-right text), 4px away. Items follow the [menu](#menus) keyboard behavior. See [Common to all overlays](#common-to-all-overlays) for `open`, `show()` / `close()`, the open/close events and `dismissAllOverlays()`.
 
 <details>
 <summary>CSS variables</summary>
@@ -1753,7 +1797,7 @@ document.getElementById('open-settings').addEventListener('click', () => {
 
 **Size:** the dialog is as tall as its content and up to `32rem` wide, inside the backdrop's padding (`--a11y-modal-overlay-padding`). Longer content scrolls inside it. Change the size with `--a11y-modal-width`, `--a11y-modal-height`, `--a11y-modal-max-width` and `--a11y-modal-max-height`. Set `--a11y-modal-width` and `--a11y-modal-height` to `100%` to fill the padded area, as before 0.5.0. `<a11y-emergency-dialog>` is sized the same way.
 
-Also takes the shared [dialog](#dialogs) options: `non-dismissible`, `dialog-label`, `close-label`, `initial-focus`, `dismissible` and `onClose`. See [Common to all overlays](#common-to-all-overlays) for `open`, `show()` / `close()`, the open/close events and `dismissAllOverlays()`.
+Also takes the shared [dialog](#dialogs) options: `non-dismissible`, `dialog-label`, `close-label`, `initial-focus`, `fallback-focus`, `dismissible` and `onClose`. See [Common to all overlays](#common-to-all-overlays) for `open`, `show()` / `close()`, the open/close events and `dismissAllOverlays()`.
 
 `.a11y-modal-buttons` is an optional footer-row class for your own buttons. It lays them out in a row, and gives plain `<button>`s a default look (padding, font size, hover colors). Those styles have zero specificity (`:where()`), so any class on your buttons overrides them. They also sit in the `a11y-elements` cascade layer, so any CSS of yours that isn't in a layer wins. If your own styles are layered (Tailwind's `@layer utilities`, for example), declare the order first so yours win: `@layer a11y-elements, base, components, utilities;`. With `danger: true`, `confirmDialog()`'s confirm button uses `--a11y-color-danger` for its text and hover background.
 
@@ -1776,6 +1820,8 @@ if (await confirmDialog({ title: 'Delete all notes?', message: 'This can’t be 
 | `confirmLabel` | `OK` | Confirm button text, else `setStrings({ confirm })`. |
 | `cancelLabel` | `Cancel` | Cancel button text, else `setStrings({ cancel })`. |
 | `danger` | `false` | Adds `a11y-confirm__confirm--danger` to the confirm button. |
+
+The promise resolves once the dialog has closed and focus has gone back to where it was. If you then remove the element that has focus (the deleted item's button, in the example's case), move focus yourself, to a sensible place such as the next item or the list's heading. Otherwise keyboard and screen reader users are left on `<body>`.
 
 The modal has the class `a11y-confirm`. Its parts are `.a11y-confirm__title`, `.a11y-confirm__message`, and `.a11y-confirm__cancel` and `.a11y-confirm__confirm` in a `.a11y-modal-buttons` footer. Style them with your own CSS.
 
@@ -1821,7 +1867,7 @@ modal.open = true;
 
 ### `a11y-notification-banner`
 
-Full-width banners that stay until the user dismisses them (or you call `dismissAll()`). Place one region in the page, or skip it and use `showNotificationBanner()`, which finds or creates one.
+Full-width banners that stay until the user dismisses them (or you call `dismissAll()`). Dismissing the banner that has focus moves focus to the next banner's × button, else back to where it was before. Place one region in the page, or skip it and use `showNotificationBanner()`, which finds or creates one.
 
 ```html
 <a11y-notification-banner id="banners" max-stack="2"></a11y-notification-banner>
@@ -1856,8 +1902,8 @@ It's a page region, not an open/close overlay: it fires no open/close events and
 | --- | --- | --- |
 | `type` | `info` | `info`, `success`, `warning` or `error` (`error` uses `role="alert"`). |
 | `position` | `--a11y-notification-banner-position`, else `top` | `top` or `bottom`. |
-| `actionText` / `onAction` | — | Adds an action button; clicking it runs `onAction` and dismisses the banner. |
-| `onClose` | — | Called when the banner is dismissed. |
+| `actionText` / `onAction` | — | Adds an action button; clicking it dismisses the banner, then runs `onAction` (if any). |
+| `onClose` | — | Called once the banner is gone: × button, action button (after `onAction`), `dismissAll()`, or the region removed from the page. Not called for a queued banner that never showed. |
 | `maxStack` | — | Sets `max-stack` on the region (sticky for later banners). |
 
 To set the default position for every banner, use CSS, like any other style property:
@@ -1934,7 +1980,7 @@ Also takes the shared [anchored-overlay](#anchored-overlays) options: `anchor` /
 
 ### `a11y-snackbar`
 
-Toast notifications that dismiss themselves: after 3 s by default, or 10 s when the toast has an action button. The countdown pauses while the toast is hovered or focused. A round × button in each toast's top-right corner dismisses it early (without running `onAction`). Place one region in the page, or skip it and use `notify()`, which finds or creates one.
+Toast notifications that dismiss themselves: after 3 s by default, or 10 s when the toast has an action button. The countdown pauses while the toast is hovered or focused. Dismissing the toast that has focus moves focus to the next toast's × button, else back to where it was before. A round × button in each toast's top-right corner dismisses it early (without running `onAction`). Place one region in the page, or skip it and use `notify()`, which finds or creates one.
 
 ```html
 <a11y-snackbar max-stack="5"></a11y-snackbar>

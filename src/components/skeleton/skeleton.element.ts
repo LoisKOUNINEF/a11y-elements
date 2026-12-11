@@ -1,6 +1,9 @@
 import { A11yElement } from '../../core/a11y-element.js';
 import { h } from '../../core/dom.js';
 
+/** More would only cost DOM: a placeholder hints at a shape, it doesn't mirror the content line by line. */
+const MAX_LINES = 50;
+
 export type SkeletonVariant = 'rect' | 'circle' | 'text';
 
 /**
@@ -20,8 +23,10 @@ export class SkeletonElement extends A11yElement {
     this.setAttribute('variant', value);
   }
 
+  /** The number of lines drawn: a whole number from 1 to 50 (`Infinity` or not a number → 1). */
   get lines(): number {
-    return this.numberAttr('lines', 1);
+    const lines = this.numberAttr('lines', 1);
+    return Number.isFinite(lines) ? Math.min(MAX_LINES, Math.max(1, Math.floor(lines))) : 1;
   }
   set lines(value: number) {
     this.setAttribute('lines', String(value));

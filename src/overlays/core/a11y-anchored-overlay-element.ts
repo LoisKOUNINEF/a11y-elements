@@ -9,9 +9,13 @@ import {
 import { FocusTrapHelper, type IFocusTrapOptions } from '../../core/focus-trap.js';
 import { whenTransitionDone } from '../../core/transition.js';
 import { doc } from '../../core/safe-dom.js';
+import { AnchorBinding } from './anchor-binding.js';
 
 export type AnchoredSide = 'top' | 'bottom' | 'left' | 'right';
 export type AnchoredAlign = 'start' | 'end';
+const SIDES: readonly AnchoredSide[] = ['top', 'bottom', 'left', 'right'];
+const ALIGNS: readonly AnchoredAlign[] = ['start', 'end'];
+
 export type AnchoredPlacement = AnchoredSide | `${AnchoredSide}-${AnchoredAlign}`;
 
 /**
@@ -28,6 +32,30 @@ export type AnchoredPlacement = AnchoredSide | `${AnchoredSide}-${AnchoredAlign}
  * already framework-free hand-rolled DOM/geometry code with nothing to do
  * with the old base classes.
  */
+/**
+ * The element's size without its CSS transform. The wrapper opens from
+ * `scale(var(--a11y-anchored-overlay-initial-scale, 0.97))`, which shrinks
+ * `getBoundingClientRect()` until the animation ends: positioning from that
+ * left the overlay a few pixels off once fully shown.
+ */
+function untransformedSize(el: Element): { width: number; height: number } {
+  const rect = el.getBoundingClientRect();
+  const [scaleX, scaleY] = scaleOf(getComputedStyle(el).transform);
+  return { width: rect.width / scaleX, height: rect.height / scaleY };
+}
+
+/** The x and y scale of a computed `transform` (`none`, `matrix()` or `matrix3d()`); 1 for anything unreadable. */
+function scaleOf(transform: string | undefined): [number, number] {
+  const match = /^matrix(3d)?\(([^)]*)\)$/.exec(transform ?? '');
+  if (!match) return [1, 1];
+  const m = match[2]!.split(',').map(Number);
+  const [x, y] = match[1]
+    ? [Math.hypot(m[0]!, m[1]!, m[2]!), Math.hypot(m[4]!, m[5]!, m[6]!)]
+    : [Math.hypot(m[0]!, m[1]!), Math.hypot(m[2]!, m[3]!)];
+  const usable = (n: number): number => (Number.isFinite(n) && n > 0 ? n : 1);
+  return [usable(x), usable(y)];
+}
+
 export abstract class A11yAnchoredOverlayElement extends A11yOverlayElement {
   static override get observedAttributes(): string[] {
     return ['open', 'anchor', 'placement', 'offset'];
@@ -62,12 +90,49 @@ export abstract class A11yAnchoredOverlayElement extends A11yOverlayElement {
     this.onAnchorChanged();
   }
 
+  /** The anchor element this overlay is wired to, followed when it's replaced or added later. */
+  private readonly _anchorBinding = new AnchorBinding({
+    resolve: () => this.anchorElement,
+    bind: (el) => this.bindAnchor(el),
+    unbind: (el) => this.unbindAnchor(el),
+  });
+
+  /** The anchor element currently wired (see `bindAnchor()`). */
+  protected get boundAnchor(): HTMLElement | null {
+    return this._anchorBinding.element;
+  }
+
   /**
-   * Called whenever the anchor may have changed (`anchor` attribute,
-   * `.anchorElement` property). Subclasses that wire listeners/ARIA onto the
-   * anchor re-bind here — call `super.onAnchorChanged()`.
+   * Wires the anchor: called with each element that becomes the anchor, whether through the
+   * `anchor` attribute, `.anchorElement`, or a new element taking the anchor's id. Subclasses add
+   * their listeners and ARIA here (call `super.bindAnchor()`), and undo them in `unbindAnchor()`.
    */
+  protected bindAnchor(el: HTMLElement): void {
+    this._resizeObserver?.observe(el);
+    if (this._wrapper) this.updatePosition();
+  }
+
+  /** Undoes `bindAnchor()`, also for an anchor already removed from the page. */
+  protected unbindAnchor(el: HTMLElement): void {
+    this._resizeObserver?.unobserve(el);
+  }
+
+  protected override onConnect(): void {
+    this._anchorBinding.sync();
+  }
+
+  protected override onDisconnect(): void {
+    this.releaseAnchor();
+  }
+
+  /** Unwires the anchor and stops following it, until the anchor is set again or the element reconnects. */
+  protected releaseAnchor(): void {
+    this._anchorBinding.release();
+  }
+
+  /** Called whenever the anchor may have changed (`anchor` attribute, `.anchorElement` property). */
   protected onAnchorChanged(): void {
+    if (this._connected) this._anchorBinding.sync();
     if (this._wrapper) this.updatePosition();
   }
 
@@ -82,8 +147,22 @@ export abstract class A11yAnchoredOverlayElement extends A11yOverlayElement {
     this._anchorRect = new DOMRect(x, y, 0, 0);
   }
 
+  /**
+   * The `placement` attribute: a side, optionally with `-start` / `-end`. An unknown side falls back
+   * to `bottom`, an unknown alignment is dropped. On the top and bottom sides, start and end follow
+   * the text direction (see `directionSource()`): `-start` is the right edge in right-to-left text.
+   */
   get placement(): AnchoredPlacement {
-    return (this.getAttribute('placement') as AnchoredPlacement | null) ?? 'bottom';
+    const [side, align, ...rest] = (this.getAttribute('placement') ?? '').trim().split('-');
+    if (!SIDES.includes(side as AnchoredSide)) return 'bottom';
+    return align && !rest.length && ALIGNS.includes(align as AnchoredAlign)
+      ? (`${side}-${align}` as AnchoredPlacement)
+      : (side as AnchoredSide);
+  }
+
+  /** The element whose text direction decides where `-start` / `-end` are: the anchor, else this one. */
+  protected directionSource(): Element {
+    return this.anchorElement ?? this;
   }
 
   get offset(): number {
@@ -224,7 +303,7 @@ export abstract class A11yAnchoredOverlayElement extends A11yOverlayElement {
     const anchorRect = this._getAnchorRect();
     if (!anchorRect || !this._wrapper) return;
 
-    const wrapperRect = this._wrapper.getBoundingClientRect();
+    const wrapperRect = untransformedSize(this._wrapper);
     const viewportWidth = doc.documentElement.clientWidth;
     const viewportHeight = doc.documentElement.clientHeight;
 
@@ -242,7 +321,7 @@ export abstract class A11yAnchoredOverlayElement extends A11yOverlayElement {
 
   private _computePosition(
     anchorRect: DOMRect,
-    wrapperRect: DOMRect,
+    wrapperRect: { width: number; height: number },
     viewportWidth: number,
     viewportHeight: number,
   ): { placement: string; top: number; left: number } {
@@ -271,7 +350,9 @@ export abstract class A11yAnchoredOverlayElement extends A11yOverlayElement {
 
     if (resolvedSide === 'top' || resolvedSide === 'bottom') {
       top = resolvedSide === 'top' ? anchorRect.top - offset - wrapperRect.height : anchorRect.bottom + offset;
-      left = this._alignCrossAxis(align, anchorRect.left, anchorRect.right, wrapperRect.width);
+      const rtl = !!align && getComputedStyle(this.directionSource()).direction === 'rtl';
+      const physical = rtl ? (align === 'start' ? 'end' : 'start') : align;
+      left = this._alignCrossAxis(physical, anchorRect.left, anchorRect.right, wrapperRect.width);
       left = this._clamp(left, offset, viewportWidth - wrapperRect.width - offset);
     } else {
       left = resolvedSide === 'left' ? anchorRect.left - offset - wrapperRect.width : anchorRect.right + offset;
@@ -356,7 +437,7 @@ export abstract class A11yAnchoredOverlayElement extends A11yOverlayElement {
 
     if (typeof ResizeObserver !== 'undefined') {
       this._resizeObserver = new ResizeObserver(this._boundReposition);
-      if (this.anchorElement) this._resizeObserver.observe(this.anchorElement);
+      if (this.boundAnchor) this._resizeObserver.observe(this.boundAnchor);
       this._resizeObserver.observe(wrapper);
     }
   }

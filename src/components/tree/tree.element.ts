@@ -29,6 +29,14 @@ export interface TreeChangeDetail {
   selected: string[];
 }
 
+/** The tree's shape, read once per sync (see `_index`). */
+interface TreeIndex {
+  parents: Map<HTMLElement, HTMLElement | null>;
+  siblings: Map<HTMLElement | null, HTMLElement[]>;
+  /** The item's ancestors, nearest first. */
+  ancestors(item: HTMLElement): HTMLElement[];
+}
+
 const ITEM = '[data-tree-item]';
 const TYPEAHEAD_MS = 500;
 const FOCUSABLE_TOGGLE = 'button, a[href], input, select, textarea, summary, [tabindex]';
@@ -59,7 +67,8 @@ function keyOf(item: Element): string {
  *   `selection="single"`, Enter, Space and a click also select (`selected`).
  *   With `selection="multiple"` (`selectedKeys`), Space and a click toggle an
  *   item; Shift+Space/click, Shift+arrows and Ctrl+Shift+Home/End add ranges,
- *   Ctrl/Cmd+A adds every visible item. Focus moves never change the selection.
+ *   Ctrl/Cmd+A adds every visible item, or, when all are selected, unselects every key.
+ *   Focus moves never change the selection.
  * - Focus and open state follow each item's key, so they survive the consumer
  *   re-rendering items (with the same keys). An item that disappears, or ends
  *   up in a closed group, hands focus to its nearest visible ancestor.
@@ -238,6 +247,11 @@ export class TreeElement extends A11yWrapperElement {
     return this._itemOf(item);
   }
 
+  /** The items right under `parent`, in tree order: the first-level items for `null`. */
+  private _childrenOf(parent: HTMLElement | null): HTMLElement[] {
+    return this._items().filter((el) => this._parentItem(el) === parent);
+  }
+
   private _ancestors(item: HTMLElement): HTMLElement[] {
     const out: HTMLElement[] = [];
     for (let p = this._parentItem(item); p; p = this._parentItem(p)) out.push(p);
@@ -254,6 +268,11 @@ export class TreeElement extends A11yWrapperElement {
 
   private _labelOf(item: HTMLElement): HTMLElement | null {
     return this._part(item, '[data-tree-label]');
+  }
+
+  /** What the item is called: its label's text, else its own (typeahead, announcements). */
+  private _labelText(item: HTMLElement): string | undefined {
+    return (this._labelOf(item) ?? item).textContent?.trim();
   }
 
   private _groupOf(item: HTMLElement): HTMLElement | null {
@@ -299,6 +318,11 @@ export class TreeElement extends A11yWrapperElement {
     return childCount > 0 || item.hasAttribute('data-tree-parent');
   }
 
+  /** `_isParent` for one item, outside a sync (which counts children for every item at once). */
+  private _isParentItem(item: HTMLElement): boolean {
+    return this._isParent(item, this._hasChildren(item) ? 1 : 0);
+  }
+
   private _hasChildren(item: HTMLElement): boolean {
     const group = this._groupOf(item);
     return !!group && [...group.querySelectorAll<HTMLElement>(ITEM)].some((el) => this._parentItem(el) === item);
@@ -319,7 +343,7 @@ export class TreeElement extends A11yWrapperElement {
   private _setExpanded(items: HTMLElement[], expanded: boolean): void {
     const changed = items.filter((item) => {
       this._seed(item);
-      return this._isParent(item, this._hasChildren(item) ? 1 : 0) && this._isExpanded(item) !== expanded;
+      return this._isParentItem(item) && this._isExpanded(item) !== expanded;
     });
     if (!changed.length) return;
 
@@ -394,19 +418,42 @@ export class TreeElement extends A11yWrapperElement {
     }
   }
 
-  /** Whether the item is selected, in either mode (only items with a key can be). */
-  private _isSelected(item: HTMLElement): boolean {
-    const key = keyOf(item);
-    if (!key) return false;
-    if (this.selection === 'single') return key === this.selected;
-    return this.selection === 'multiple' && this._selectedKeys.has(key);
+  private _syncTree(): void {
+    this._syncSelectionMode();
+    const items = this._items();
+    const index = this._index(items);
+    this._syncRoot(index.siblings.get(null)?.[0] ?? null);
+
+    const visible = items.filter((item) => index.ancestors(item).every((p) => this._isExpanded(p)));
+    const previous = this._focusTrail[0]?.el;
+    const focus = this._resolveFocus(items, visible);
+    if (focus && focus !== previous) this._setFocused(focus);
+
+    for (const item of items) this._syncItem(item, index, item === focus);
+
+    this.wireOnce(this, () => {
+      this.listen(this, 'keydown', (e) => this._onKeydown(e as KeyboardEvent));
+      this.listen(this, 'click', (e) => this._onClick(e));
+      this.listen(this, 'focusin', (e) => this._onFocusin(e as FocusEvent));
+      this.listen(this, 'focusout', (e) => this._onFocusout(e as FocusEvent));
+    });
+
+    if (focus && focus !== previous && this._shouldRefocus(previous)) focus.focus();
   }
 
-  private _syncTree(): void {
+  /** Entering `multiple` keeps the item `selected` had. */
+  private _syncSelectionMode(): void {
     const selection = this.selection;
     if (selection === 'multiple' && this._lastSelection !== 'multiple' && this.selected) this._selectedKeys.add(this.selected);
     this._lastSelection = selection;
-    const items = this._items();
+  }
+
+  /**
+   * Each item's parent item and each parent's child items (`null`: the first
+   * level), read from the DOM once per sync, rather than once per item and
+   * ancestor as `_parentItem` and `_ancestors` would.
+   */
+  private _index(items: HTMLElement[]): TreeIndex {
     const parents = new Map<HTMLElement, HTMLElement | null>();
     const siblings = new Map<HTMLElement | null, HTMLElement[]>();
     for (const item of items) {
@@ -417,71 +464,58 @@ export class TreeElement extends A11yWrapperElement {
       list.push(item);
       siblings.set(parent, list);
     }
-
-    const levelOf = (item: HTMLElement): number => {
-      let level = 1;
-      for (let p = parents.get(item); p; p = parents.get(p) ?? null) level++;
-      return level;
+    const ancestors = (item: HTMLElement): HTMLElement[] => {
+      const out: HTMLElement[] = [];
+      for (let p = parents.get(item); p; p = parents.get(p) ?? null) out.push(p);
+      return out;
     };
-    const visibleOf = (item: HTMLElement): boolean => {
-      for (let p = parents.get(item); p; p = parents.get(p) ?? null) if (!this._isExpanded(p)) return false;
-      return true;
-    };
+    return { parents, siblings, ancestors };
+  }
 
-    this._syncRoot(siblings.get(null)?.[0] ?? null);
+  private _syncItem(item: HTMLElement, index: TreeIndex, tabStop: boolean): void {
+    const own = index.siblings.get(index.parents.get(item) ?? null)!;
+    const isParent = this._isParent(item, index.siblings.get(item)?.length ?? 0);
+    const expanded = isParent && this._isExpanded(item);
 
-    const visible = items.filter(visibleOf);
-    const previous = this._focusTrail[0]?.el;
-    const focus = this._resolveFocus(items, visible);
-    if (focus && focus !== previous) this._setFocused(focus);
-    const selectable = this.selection !== 'none';
+    syncClass(item, 'a11y-tree__item', true);
+    syncAttr(item, 'role', 'treeitem');
+    syncAttr(item, 'aria-level', String(index.ancestors(item).length + 1));
+    syncAttr(item, 'aria-setsize', String(own.length));
+    syncAttr(item, 'aria-posinset', String(own.indexOf(item) + 1));
+    syncAttr(item, 'aria-expanded', isParent ? String(expanded) : null);
+    syncAttr(item, 'aria-selected', this.selection !== 'none' && keyOf(item) ? String(this._isSelected(item)) : null);
+    syncAttr(item, 'tabindex', tabStop ? '0' : '-1');
 
-    for (const item of items) {
-      const own = siblings.get(parents.get(item) ?? null)!;
-      const children = siblings.get(item)?.length ?? 0;
-      const isParent = this._isParent(item, children);
-      const expanded = isParent && this._isExpanded(item);
+    this._syncLabel(item);
+    this._syncToggle(item);
+    this._syncGroup(item, isParent && !expanded);
+  }
 
-      syncClass(item, 'a11y-tree__item', true);
-      syncAttr(item, 'role', 'treeitem');
-      syncAttr(item, 'aria-level', String(levelOf(item)));
-      syncAttr(item, 'aria-setsize', String(own.length));
-      syncAttr(item, 'aria-posinset', String(own.indexOf(item) + 1));
-      syncAttr(item, 'aria-expanded', isParent ? String(expanded) : null);
-      syncAttr(item, 'aria-selected', selectable && keyOf(item) ? String(this._isSelected(item)) : null);
-      syncAttr(item, 'tabindex', item === focus ? '0' : '-1');
+  /** Names the item by its label, giving the label an id when it has none. */
+  private _syncLabel(item: HTMLElement): void {
+    const label = this._labelOf(item);
+    if (!label) return;
+    if (!label.id) label.id = nextId('a11y-tree-label');
+    syncClass(label, 'a11y-tree__label', true);
+    syncAttr(item, 'aria-labelledby', label.id);
+  }
 
-      const label = this._labelOf(item);
-      if (label) {
-        if (!label.id) label.id = nextId('a11y-tree-label');
-        syncClass(label, 'a11y-tree__label', true);
-        syncAttr(item, 'aria-labelledby', label.id);
-      }
+  /** The chevron is decoration for pointers: hidden from assistive tech and out of the Tab order. */
+  private _syncToggle(item: HTMLElement): void {
+    const toggle = this._part(item, '[data-tree-toggle]');
+    if (!toggle) return;
+    syncClass(toggle, 'a11y-tree__toggle', true);
+    syncAttr(toggle, 'aria-hidden', 'true');
+    if (toggle.matches(FOCUSABLE_TOGGLE)) syncAttr(toggle, 'tabindex', '-1');
+    if (toggle instanceof HTMLButtonElement) syncAttr(toggle, 'type', 'button');
+  }
 
-      const toggle = this._part(item, '[data-tree-toggle]');
-      if (toggle) {
-        syncClass(toggle, 'a11y-tree__toggle', true);
-        syncAttr(toggle, 'aria-hidden', 'true');
-        if (toggle.matches(FOCUSABLE_TOGGLE)) syncAttr(toggle, 'tabindex', '-1');
-        if (toggle instanceof HTMLButtonElement) syncAttr(toggle, 'type', 'button');
-      }
-
-      const group = this._groupOf(item);
-      if (group) {
-        syncClass(group, 'a11y-tree__group', true);
-        syncAttr(group, 'role', 'group');
-        syncAttr(group, 'hidden', isParent && !expanded ? '' : null);
-      }
-    }
-
-    this.wireOnce(this, () => {
-      this.listen(this, 'keydown', (e) => this._onKeydown(e as KeyboardEvent));
-      this.listen(this, 'click', (e) => this._onClick(e));
-      this.listen(this, 'focusin', (e) => this._onFocusin(e as FocusEvent));
-      this.listen(this, 'focusout', (e) => this._onFocusout(e as FocusEvent));
-    });
-
-    if (focus && focus !== previous && this._shouldRefocus(previous)) focus.focus();
+  private _syncGroup(item: HTMLElement, hidden: boolean): void {
+    const group = this._groupOf(item);
+    if (!group) return;
+    syncClass(group, 'a11y-tree__group', true);
+    syncAttr(group, 'role', 'group');
+    syncAttr(group, 'hidden', hidden ? '' : null);
   }
 
   private _syncRoot(first: HTMLElement | null): void {
@@ -548,6 +582,13 @@ export class TreeElement extends A11yWrapperElement {
     this._activate(item);
   }
 
+  private _activate(item: HTMLElement): void {
+    this.onActivate?.(item);
+    this.emit<TreeActivateDetail>('a11y-tree-activate', { item, key: keyOf(item) });
+  }
+
+  // --- keyboard ---
+
   private _onKeydown(e: KeyboardEvent): void {
     const item = e.target as HTMLElement;
     if (!item.matches?.(ITEM) || !this._owns(item) || e.altKey) return;
@@ -560,37 +601,12 @@ export class TreeElement extends A11yWrapperElement {
     const visible = this._visibleItems();
     const index = visible.indexOf(item);
     if (index === -1) return;
+    if (multiple && this._onSelectionKey(e, item, visible, index)) return;
+
     const rtl = getComputedStyle(this).direction === 'rtl';
     const openKey = rtl ? 'ArrowLeft' : 'ArrowRight';
     const closeKey = rtl ? 'ArrowRight' : 'ArrowLeft';
-    const isParent = this._isParent(item, this._hasChildren(item) ? 1 : 0);
-
-    if (multiple && (e.ctrlKey || e.metaKey)) {
-      e.preventDefault();
-      if (selectAll) {
-        this._addToSelection(visible, item, true);
-        return;
-      }
-      const end = e.key === 'Home' ? 0 : visible.length - 1;
-      const next = visible[end]!; // not empty: it holds the focused item
-      this._addToSelection(visible.slice(Math.min(index, end), Math.max(index, end) + 1), next, true);
-      this._moveFocus(item, next);
-      return;
-    }
-    if (multiple && e.shiftKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
-      e.preventDefault();
-      const next = visible[index + (e.key === 'ArrowDown' ? 1 : -1)];
-      if (!next) return;
-      this._addToSelection([item, next], next, false);
-      this._moveFocus(item, next);
-      return;
-    }
-    if (multiple && e.shiftKey && e.key === ' ') {
-      e.preventDefault();
-      this._selectRangeTo(item, visible);
-      return;
-    }
-
+    const isParent = this._isParentItem(item);
     let next: HTMLElement | undefined;
     switch (e.key) {
       case 'ArrowDown':
@@ -607,17 +623,15 @@ export class TreeElement extends A11yWrapperElement {
         break;
       case openKey:
         if (isParent && !this._isExpanded(item)) this._setExpanded([item], true);
-        else if (isParent) next = this._items().find((el) => this._parentItem(el) === item);
+        else if (isParent) next = this._childrenOf(item)[0];
         break;
       case closeKey:
         if (isParent && this._isExpanded(item)) this._setExpanded([item], false);
         else next = this._parentItem(item) ?? undefined;
         break;
-      case '*': {
-        const parent = this._parentItem(item);
-        this._setExpanded(this._items().filter((el) => this._parentItem(el) === parent), true);
+      case '*':
+        this._setExpanded(this._childrenOf(this._parentItem(item)), true);
         break;
-      }
       case 'Enter':
         this._select(item); // single only: in multiple mode, Enter activates without changing the selection
         this._activate(item);
@@ -628,7 +642,7 @@ export class TreeElement extends A11yWrapperElement {
         else return;
         break;
       default:
-        if (e.key.length !== 1 || e.key === ' ') return;
+        if (e.key.length !== 1) return;
         next = this._typeaheadMatch(e.key, visible, index);
         if (!next) {
           e.preventDefault();
@@ -640,11 +654,100 @@ export class TreeElement extends A11yWrapperElement {
     this._moveFocus(item, next);
   }
 
+  /**
+   * `selection="multiple"`'s own keys: Ctrl/Cmd+A, Ctrl/Cmd+Shift+Home/End,
+   * Shift+Up/Down and Shift+Space. Returns whether it handled the key.
+   */
+  private _onSelectionKey(e: KeyboardEvent, item: HTMLElement, visible: HTMLElement[], index: number): boolean {
+    if (e.ctrlKey || e.metaKey) {
+      // Only Ctrl/Cmd+A and Ctrl/Cmd+Shift+Home/End get here: `_onKeydown` leaves the other combinations to the page.
+      e.preventDefault();
+      if (e.key === 'a' || e.key === 'A') {
+        const keyed = visible.filter((el) => keyOf(el));
+        if (keyed.length && keyed.every((el) => this._selectedKeys.has(keyOf(el)))) this._clearSelection(item);
+        else this._addToSelection(visible, item, true);
+        return true;
+      }
+      const end = e.key === 'Home' ? 0 : visible.length - 1;
+      const next = visible[end]!; // not empty: it holds the focused item
+      this._addToSelection(visible.slice(Math.min(index, end), Math.max(index, end) + 1), next, true);
+      this._moveFocus(item, next);
+      return true;
+    }
+    if (!e.shiftKey) return false;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const next = visible[index + (e.key === 'ArrowDown' ? 1 : -1)];
+      if (!next) return true;
+      this._addToSelection([item, next], next, false);
+      this._moveFocus(item, next);
+      return true;
+    }
+    if (e.key === ' ') {
+      e.preventDefault();
+      this._selectRangeTo(item, visible);
+      return true;
+    }
+    return false;
+  }
+
   private _moveFocus(from: HTMLElement, next: HTMLElement | undefined): void {
     if (!next || next === from) return;
     this._setFocused(next);
     this._sync();
     next.focus();
+  }
+
+  /** The visible item whose label starts with what was typed: one letter again and again cycles through its matches. */
+  private _typeaheadMatch(char: string, visible: HTMLElement[], index: number): HTMLElement | undefined {
+    clearTimeout(this._typeaheadTimer);
+    this._typeahead += char.toLowerCase();
+    this._typeaheadTimer = setTimeout(() => (this._typeahead = ''), TYPEAHEAD_MS);
+
+    const query = this._typeahead;
+    const repeated = [...query].every((c) => c === query[0]);
+    const search = repeated ? char.toLowerCase() : query;
+    // A new letter (or one repeated) looks from the next item; a longer prefix may still match the current one.
+    const start = repeated ? index + 1 : index;
+    for (let i = 0; i < visible.length; i++) {
+      const candidate = visible[(start + i) % visible.length]!;
+      const text = this._labelText(candidate)?.toLowerCase() ?? '';
+      if (text.startsWith(search)) return candidate;
+    }
+    return undefined;
+  }
+
+  // --- selection ---
+
+  /** Whether the item is selected, in either mode (only items with a key can be). */
+  private _isSelected(item: HTMLElement): boolean {
+    const key = keyOf(item);
+    if (!key) return false;
+    if (this.selection === 'single') return key === this.selected;
+    return this.selection === 'multiple' && this._selectedKeys.has(key);
+  }
+
+  /** A user-driven selection (`selection="single"`, items with a key): reflects it and reports it. */
+  private _select(item: HTMLElement): void {
+    const key = keyOf(item);
+    if (this.selection !== 'single' || !key || key === this.selected) return;
+    this.setAttribute('selected', key);
+    this._reportChange(item, key);
+  }
+
+  /** `selection="multiple"`: adds or removes one item (with a key), which becomes the range anchor. */
+  private _toggle(item: HTMLElement): void {
+    const key = keyOf(item);
+    if (this.selection !== 'multiple' || !key) return;
+    const selected = !this._selectedKeys.has(key);
+    if (selected) this._selectedKeys.add(key);
+    else this._selectedKeys.delete(key);
+    this._anchor = key;
+    this._sync();
+    this._reportChange(item, key);
+    // VoiceOver doesn't read a focused tree item's changed aria-selected: say it.
+    const name = this._labelText(item) ?? key;
+    announce(formatString(getString(selected ? 'treeItemSelected' : 'treeItemDeselected'), { name }));
   }
 
   /** Shift+Space, Shift+click: adds every visible item from the anchor (else this one) to `item`. */
@@ -668,54 +771,21 @@ export class TreeElement extends A11yWrapperElement {
     if (this._selectedKeys.size === before) return;
     this._sync();
     this._reportChange(acted, keyOf(acted));
-    if (bulk) announce(formatString(getString('treeSelectedCount'), { count: String(this._selectedKeys.size) }));
+    if (bulk) this._announceCount();
   }
 
-  /** The visible item whose label starts with what was typed: one letter again and again cycles through its matches. */
-  private _typeaheadMatch(char: string, visible: HTMLElement[], index: number): HTMLElement | undefined {
-    clearTimeout(this._typeaheadTimer);
-    this._typeahead += char.toLowerCase();
-    this._typeaheadTimer = setTimeout(() => (this._typeahead = ''), TYPEAHEAD_MS);
-
-    const query = this._typeahead;
-    const repeated = [...query].every((c) => c === query[0]);
-    const search = repeated ? char.toLowerCase() : query;
-    // A new letter (or one repeated) looks from the next item; a longer prefix may still match the current one.
-    const start = repeated ? index + 1 : index;
-    for (let i = 0; i < visible.length; i++) {
-      const candidate = visible[(start + i) % visible.length]!;
-      const text = (this._labelOf(candidate) ?? candidate).textContent?.trim().toLowerCase() ?? '';
-      if (text.startsWith(search)) return candidate;
-    }
-    return undefined;
-  }
-
-  private _activate(item: HTMLElement): void {
-    this.onActivate?.(item);
-    this.emit<TreeActivateDetail>('a11y-tree-activate', { item, key: keyOf(item) });
-  }
-
-  /** A user-driven selection (`selection="single"`, items with a key): reflects it and reports it. */
-  private _select(item: HTMLElement): void {
-    const key = keyOf(item);
-    if (this.selection !== 'single' || !key || key === this.selected) return;
-    this.setAttribute('selected', key);
-    this._reportChange(item, key);
-  }
-
-  /** `selection="multiple"`: adds or removes one item (with a key), which becomes the range anchor. */
-  private _toggle(item: HTMLElement): void {
-    const key = keyOf(item);
-    if (this.selection !== 'multiple' || !key) return;
-    const selected = !this._selectedKeys.has(key);
-    if (selected) this._selectedKeys.add(key);
-    else this._selectedKeys.delete(key);
-    this._anchor = key;
+  /** Ctrl/Cmd+A when every visible item is selected: unselects every key, hidden ones too, and announces "0 selected". */
+  private _clearSelection(acted: HTMLElement): void {
+    this._selectedKeys.clear();
+    this._anchor = null;
     this._sync();
-    this._reportChange(item, key);
-    // VoiceOver doesn't read a focused tree item's changed aria-selected: say it.
-    const name = (this._labelOf(item) ?? item).textContent?.trim() ?? key;
-    announce(formatString(getString(selected ? 'treeItemSelected' : 'treeItemDeselected'), { name }));
+    this._reportChange(acted, keyOf(acted));
+    this._announceCount();
+  }
+
+  /** "4 selected": after a change to several items at once, which a screen reader doesn't read by itself. */
+  private _announceCount(): void {
+    announce(formatString(getString('treeSelectedCount'), { count: String(this._selectedKeys.size) }));
   }
 
   private _reportChange(item: HTMLElement, key: string): void {

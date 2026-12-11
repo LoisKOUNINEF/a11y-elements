@@ -1,7 +1,7 @@
 import { A11yWrapperElement } from '../../core/a11y-wrapper-element.js';
-import { syncAttr, syncClass, syncText } from '../../core/dom-sync.js';
+import { syncAttr, syncClass } from '../../core/dom-sync.js';
+import { ensureFieldset, syncLegend, takeHostLabel } from '../../core/wrapper-parts.js';
 import type { ValueElement } from '../../core/value-element.js';
-import { doc } from '../../core/safe-dom.js';
 
 /**
  * Enhances a set of real, consumer-authored `<input type="radio">` options
@@ -30,12 +30,19 @@ export class RadioGroupElement extends A11yWrapperElement implements ValueElemen
     return this._fieldset()?.querySelector<HTMLInputElement>('.a11y-radio__input:checked')?.value ?? '';
   }
 
-  /** Checks the option with this value; does not uncheck the others (native same-`name` grouping already does that). */
+  /**
+   * Checks the option with this value (native same-`name` grouping unchecks the others). A value no
+   * option has, such as `''`, clears the selection, as `select.value` does.
+   */
   setValue(value: string): void {
-    const inputs = this._fieldset()?.querySelectorAll<HTMLInputElement>('.a11y-radio__input') ?? [];
-    const match = [...inputs].find((input) => input.value === value);
+    const inputs = [...(this._fieldset()?.querySelectorAll<HTMLInputElement>('.a11y-radio__input') ?? [])];
+    const match = inputs.find((input) => input.value === value);
     if (match) match.checked = true;
+    else for (const input of inputs) input.checked = false;
   }
+
+  /** The host's `aria-label`, moved onto the fieldset (see `takeHostLabel()`). */
+  private _ariaLabel: string | null = null;
 
   private _fieldset(): HTMLFieldSetElement | null {
     return this.querySelector('fieldset.a11y-radio-group');
@@ -44,7 +51,7 @@ export class RadioGroupElement extends A11yWrapperElement implements ValueElemen
   protected override _sync(): void {
     if (!this.querySelector('input[type="radio"]')) return;
 
-    const fieldset = this._ensureFieldset();
+    const fieldset = ensureFieldset(this, 'a11y-radio-group');
     for (const input of fieldset.querySelectorAll<HTMLInputElement>('input[type="radio"]')) {
       syncClass(input, 'a11y-radio__input', true);
       // The option wrapper carries the pointer cursor and the disabled muting.
@@ -53,7 +60,8 @@ export class RadioGroupElement extends A11yWrapperElement implements ValueElemen
     }
 
     syncAttr(fieldset, 'disabled', this.boolAttr('disabled') ? '' : null);
-    this._syncLegend(fieldset);
+    this._ariaLabel = takeHostLabel(this, this._ariaLabel);
+    syncLegend(fieldset, 'a11y-radio-group', this.optionalStringAttr('legend'), this._ariaLabel);
 
     this.wireOnce(fieldset, () =>
       this.listen(fieldset, 'change', (e) => {
@@ -63,38 +71,5 @@ export class RadioGroupElement extends A11yWrapperElement implements ValueElemen
     );
   }
 
-  private _ensureFieldset(): HTMLFieldSetElement {
-    const existing = this._fieldset();
-    if (existing) {
-      // Options appended to the host after the first sync (e.g. loaded later) belong in it too.
-      for (const node of Array.from(this.childNodes)) if (node !== existing) existing.appendChild(node);
-      return existing;
-    }
 
-    const fieldset = doc.createElement('fieldset');
-    fieldset.className = 'a11y-radio-group';
-    // Move every existing child (the consumer's option markup) into it.
-    while (this.firstChild) fieldset.appendChild(this.firstChild);
-    this.appendChild(fieldset);
-    return fieldset;
-  }
-
-  private _syncLegend(fieldset: HTMLFieldSetElement): void {
-    const legendText = this.optionalStringAttr('legend');
-    const ariaLabel = this.optionalStringAttr('aria-label');
-    let legend = fieldset.querySelector<HTMLLegendElement>('.a11y-radio-group__legend');
-
-    if (legendText) {
-      if (!legend) {
-        legend = doc.createElement('legend');
-        legend.className = 'a11y-radio-group__legend';
-        fieldset.prepend(legend);
-      }
-      syncText(legend, legendText);
-      syncAttr(fieldset, 'aria-label', null); // <legend> already provides an accessible name natively
-    } else {
-      legend?.remove();
-      syncAttr(fieldset, 'aria-label', ariaLabel);
-    }
-  }
 }

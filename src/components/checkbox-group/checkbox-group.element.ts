@@ -1,6 +1,7 @@
 import { A11yWrapperElement } from '../../core/a11y-wrapper-element.js';
 import { syncAttr, syncClass, syncText } from '../../core/dom-sync.js';
 import { getString } from '../../core/strings.js';
+import { ensureFieldset, syncLegend, takeHostLabel } from '../../core/wrapper-parts.js';
 import type { ValueElement } from '../../core/value-element.js';
 import { doc } from '../../core/safe-dom.js';
 
@@ -60,6 +61,9 @@ export class CheckboxGroupElement extends A11yWrapperElement implements ValueEle
     this._setAllEnabled(false);
   }
 
+  /** The host's `aria-label`, moved onto the fieldset (see `takeHostLabel()`). */
+  private _ariaLabel: string | null = null;
+
   private _fieldset(): HTMLFieldSetElement | null {
     return this.querySelector('fieldset.a11y-checkbox-group');
   }
@@ -85,7 +89,7 @@ export class CheckboxGroupElement extends A11yWrapperElement implements ValueEle
   protected override _sync(): void {
     if (!this.querySelector('input[type="checkbox"]')) return;
 
-    const fieldset = this._ensureFieldset();
+    const fieldset = ensureFieldset(this, 'a11y-checkbox-group');
     for (const input of this._options()) {
       syncClass(input, 'a11y-checkbox__input', true);
       const label = input.closest('label');
@@ -93,7 +97,8 @@ export class CheckboxGroupElement extends A11yWrapperElement implements ValueEle
     }
 
     syncAttr(fieldset, 'disabled', this.boolAttr('disabled') ? '' : null);
-    this._syncLegend(fieldset);
+    this._ariaLabel = takeHostLabel(this, this._ariaLabel);
+    syncLegend(fieldset, 'a11y-checkbox-group', this.optionalStringAttr('legend'), this._ariaLabel);
     this._syncSelectAllControl(fieldset);
     this._syncSelectAll();
 
@@ -111,40 +116,7 @@ export class CheckboxGroupElement extends A11yWrapperElement implements ValueEle
     );
   }
 
-  private _ensureFieldset(): HTMLFieldSetElement {
-    const existing = this._fieldset();
-    if (existing) {
-      // Options appended to the host after the first sync (e.g. loaded later) belong in it too.
-      for (const node of Array.from(this.childNodes)) if (node !== existing) existing.appendChild(node);
-      return existing;
-    }
 
-    const fieldset = doc.createElement('fieldset');
-    fieldset.className = 'a11y-checkbox-group';
-    // Move every existing child (the consumer's option markup) into it.
-    while (this.firstChild) fieldset.appendChild(this.firstChild);
-    this.appendChild(fieldset);
-    return fieldset;
-  }
-
-  private _syncLegend(fieldset: HTMLFieldSetElement): void {
-    const legendText = this.optionalStringAttr('legend');
-    const ariaLabel = this.optionalStringAttr('aria-label');
-    let legend = fieldset.querySelector<HTMLLegendElement>('.a11y-checkbox-group__legend');
-
-    if (legendText) {
-      if (!legend) {
-        legend = doc.createElement('legend');
-        legend.className = 'a11y-checkbox-group__legend';
-        fieldset.prepend(legend);
-      }
-      syncText(legend, legendText);
-      syncAttr(fieldset, 'aria-label', null); // <legend> already provides an accessible name natively
-    } else {
-      legend?.remove();
-      syncAttr(fieldset, 'aria-label', ariaLabel);
-    }
-  }
 
   /** Builds/removes the select-all `<label>` and keeps it right after the legend (or first). */
   private _syncSelectAllControl(fieldset: HTMLFieldSetElement): void {

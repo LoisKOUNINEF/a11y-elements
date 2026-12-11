@@ -1,5 +1,4 @@
 import { A11yAnchoredOverlayElement } from '../core/a11y-anchored-overlay-element.js';
-import type { OverlayCloseReason } from '../../core/overlay-registry.js';
 import { nextId } from '../../core/ids.js';
 
 /**
@@ -21,8 +20,6 @@ export class PopoverElement extends A11yAnchoredOverlayElement {
   static override get observedAttributes(): string[] {
     return [...super.observedAttributes, 'interactive', 'trap-focus', 'label'];
   }
-
-  declare onClose?: (reason: OverlayCloseReason) => void;
 
   protected override wantsFocusTrap(): boolean {
     // A plain boolean attribute can only express "force true" via presence —
@@ -67,11 +64,5 @@ export class PopoverElement extends A11yAnchoredOverlayElement {
 
   protected override getContentClass(): string {
     return 'a11y-popover-content';
-  }
-
-  protected override _onHidden(name?: string): void {
-    const reason = this._closeReason;
-    super._onHidden(name);
-    this.onClose?.(reason);
   }
 }

@@ -140,4 +140,33 @@ describe('a11y-focusable', () => {
     document.body.appendChild(el);
     expect(el.getAttribute('tabindex')).toBe('-1');
   });
+
+  it('does not warn when named by aria-labelledby or title', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    document.body.insertAdjacentHTML('beforeend', '<span id="name">Menu</span>');
+    for (const [attr, value] of [['aria-labelledby', 'name'], ['title', 'Menu']]) {
+      const el = document.createElement('a11y-focusable');
+      el.setAttribute(attr!, value!);
+      document.body.appendChild(el);
+    }
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it('a pointer click while aria-disabled="true" reaches no click listener, as the keyboard', () => {
+    const el = mount();
+    el.setAttribute('aria-disabled', 'true');
+    const onElement = vi.fn();
+    const onBody = vi.fn();
+    el.addEventListener('click', onElement);
+    document.body.addEventListener('click', onBody);
+    el.click();
+    el.firstChild!.parentElement!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(onElement).not.toHaveBeenCalled();
+    expect(onBody).not.toHaveBeenCalled();
+    el.removeAttribute('aria-disabled');
+    el.click();
+    expect(onElement).toHaveBeenCalledTimes(1);
+    document.body.removeEventListener('click', onBody);
+  });
 });

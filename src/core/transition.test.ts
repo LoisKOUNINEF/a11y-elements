@@ -33,6 +33,18 @@ describe('whenTransitionDone', () => {
     expect(done).toHaveBeenCalledTimes(1);
   });
 
+  it('repeats a shorter duration list across the properties, as CSS does, when sizing the fallback timer', () => {
+    vi.useFakeTimers();
+    // transform: 0.1s + 0.2s delay = 0.3s, the longest, though only one duration is listed.
+    const el = box('transition-property: opacity, transform; transition-duration: 0.1s; transition-delay: 0s, 0.2s');
+    const done = vi.fn();
+    whenTransitionDone(el, done);
+    vi.advanceTimersByTime(200);
+    expect(done).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(200);
+    expect(done).toHaveBeenCalledTimes(1);
+  });
+
   it("doesn't end on the transitionend of a shorter property", () => {
     const el = box('transition-property: opacity, transform; transition-duration: 0.15s, 0.3s');
     const done = vi.fn();

@@ -104,6 +104,16 @@
         <li>Select Apple, move to Cherry with ↓ (on macOS, with QuickNav off), then press Shift+Space. <span class="expect">Expected: "3 selected", and Apple, Banana and Cherry selected.</span></li>
         <li>Press Cmd+A (Ctrl+A on Windows). <span class="expect">Expected: "5 selected", and the page's text isn't highlighted.</span></li>
         <li>Press ↑ and ↓ to move between selected items. <span class="expect">Expected: each item read as "selected"; moving doesn't change the selection.</span></li>
+        <li>Press Cmd+A (Ctrl+A on Windows) again. <span class="expect">Expected: "0 selected", and every item then read as "not selected".</span></li>
+      </ol>
+
+      <h2>Spinner</h2>
+      <p>Its name is only in <code>aria-label</code> on a <code>role="status"</code> element, and live regions announce content, not names: this checks whether it's announced at all.</p>
+      <ol start="22">
+        <li>
+          <button type="button" data-run="spinner">Show a spinner</button>
+          <span class="expect">Expected, if it works: "Loading results" read once when it appears, without moving focus. It's removed after 4 s. Note what you actually hear, or silence. <span id="spinner-slot"></span></span>
+        </li>
       </ol>
 
       <h2>Results</h2>
@@ -120,7 +130,7 @@
           <tr><th scope="row">TalkBack + Chrome (Android)</th><td></td><td></td></tr>
         </tbody>
       </table>
-      <p>Scenarios 5, 6 and 7 are the ones most likely to differ, and so are 2 and 9 with VoiceOver. For the reorder list, 11, 12 and 14 matter most; for the tree, 17 and 20.</p>
+      <p>Scenarios 5, 6 and 7 are the ones most likely to differ, and so are 2 and 9 with VoiceOver. For the reorder list, 11, 12 and 14 matter most; for the tree, 17 and 20. 22 decides whether <code>&lt;a11y-spinner&gt;</code> needs a visually hidden text.</p>
     </main>
 
     <a11y-modal id="modal"><h2>A dialog</h2><p>Press Escape to close it.</p><button type="button">OK</button></a11y-modal>
@@ -161,6 +171,10 @@
           later(1500, () => $('dialog-region').announce('2 matches'));
         },
         'region-repeat': () => $('page-region').announce('4 matches'),
+        spinner: () => {
+          $('spinner-slot').innerHTML = '<a11y-spinner label="Loading results"></a11y-spinner>';
+          later(4000, () => $('spinner-slot').replaceChildren());
+        },
       };
 
       // The reorder list renders each new order by moving its nodes (see the README's plain-HTML listener).

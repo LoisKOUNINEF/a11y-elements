@@ -1,4 +1,4 @@
-import { A11yElement } from '../../core/a11y-element.js';
+import { A11yBaseElement } from '../../core/a11y-base-element.js';
 import { forgetPortalOrigin, recordPortalOrigin, syncLiveOwnership } from '../../core/overlay-registry.js';
 import type { Content } from '../../core/dom.js';
 import { doc } from '../../core/safe-dom.js';
@@ -34,7 +34,7 @@ export interface PassiveOverlayItem {
  * timer is cancelled and `_onRemoved()` runs, so nothing keeps firing for a
  * page that's gone.
  */
-export abstract class A11yPassiveOverlayElement<TItem extends PassiveOverlayItem = PassiveOverlayItem> extends A11yElement {
+export abstract class A11yPassiveOverlayElement<TItem extends PassiveOverlayItem = PassiveOverlayItem> extends A11yBaseElement {
   static get observedAttributes(): string[] {
     return ['max-stack'];
   }
@@ -45,8 +45,7 @@ export abstract class A11yPassiveOverlayElement<TItem extends PassiveOverlayItem
   private _autoDismissCancels = new Set<() => void>();
 
   override connectedCallback(): void {
-    this._initConnect();
-    this._connected = true;
+    super.connectedCallback();
     const origin = this.parentNode;
     if (origin !== doc.body) {
       doc.body.appendChild(this);
@@ -201,10 +200,5 @@ export abstract class A11yPassiveOverlayElement<TItem extends PassiveOverlayItem
     this._autoDismissCancels.add(cancel);
     run();
     return cancel;
-  }
-
-  /** Unused — items are appended/removed directly by `_showItem`, never generated from a template. */
-  protected override render(): null {
-    return null;
   }
 }

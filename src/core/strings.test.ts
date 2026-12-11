@@ -6,6 +6,18 @@ afterEach(() => {
 });
 
 describe('strings', () => {
+  it('setStrings() and resetStrings() work without a DOM (server-side configuration)', () => {
+    vi.stubGlobal('document', undefined);
+    try {
+      expect(() => setStrings({ confirm: 'Oui' })).not.toThrow();
+      expect(getString('confirm')).toBe('Oui');
+      expect(() => resetStrings()).not.toThrow();
+      expect(getString('confirm')).toBe(DEFAULT_STRINGS.confirm);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('starts with the English defaults', () => {
     for (const [key, value] of Object.entries(DEFAULT_STRINGS)) expect(getString(key as keyof typeof DEFAULT_STRINGS)).toBe(value);
   });

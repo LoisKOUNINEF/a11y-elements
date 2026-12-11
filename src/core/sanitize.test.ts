@@ -3,6 +3,25 @@ import { parseInContext, parseSanitized, sanitizeMarkup } from './sanitize.js';
 import { rawNodes, trustedRaw } from './template.js';
 
 describe('sanitizeMarkup()', () => {
+  // Mutation XSS: the string form is parsed again when assigned to innerHTML. Browsers since a
+  // 2025 spec change escape < and > in attribute values when serializing; older ones (and jsdom)
+  // don't, so a closing raw-text tag hidden in an attribute would end that element on the reparse.
+  it('removes <noscript>, whose content parses differently once scripting is on', () => {
+    expect(sanitizeMarkup('<noscript><p>x</p></noscript>ok')).toBe('ok');
+  });
+
+  it.each(['noscript', 'style', 'title', 'textarea', 'xmp', 'iframe', 'noembed', 'noframes', 'script', 'plaintext'])(
+    'drops an attribute whose value closes a raw-text element (</%s>), whatever the serializer escapes',
+    (tag) => {
+      const out = sanitizeMarkup(`<p title="</${tag}><img src=x onerror=alert(1)>" class="kept">t</p>`);
+      expect(out).toBe('<p class="kept">t</p>');
+    },
+  );
+
+  it('keeps an attribute that merely mentions a tag', () => {
+    expect(sanitizeMarkup('<p title="use <style> sparingly, a</b> is fine">t</p>')).toBe('<p title="use <style> sparingly, a</b> is fine">t</p>');
+  });
+
   it('removes script, style, link, base and meta elements, including SVG ones', () => {
     expect(sanitizeMarkup('<script>x</script><style>p{}</style><link rel=x><base href=/><meta http-equiv=refresh>ok')).toBe('ok');
     expect(sanitizeMarkup('<svg><script>x</script></svg>')).toBe('<svg></svg>');

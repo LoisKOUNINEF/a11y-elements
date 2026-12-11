@@ -239,4 +239,17 @@ describe('a11y-checkbox-group', () => {
     expect(selectAllInput(el)!.checked).toBe(true);
     expect(selectAllInput(el)!.disabled).toBe(true);
   });
+
+  it('moves the host aria-label onto the fieldset: the host has no role, so it may not carry a name', async () => {
+    const el = mount();
+    el.setAttribute('aria-label', 'First');
+    await flush();
+    const fieldset = el.querySelector('fieldset')!;
+    expect(el.hasAttribute('aria-label')).toBe(false);
+    expect(fieldset.getAttribute('aria-label')).toBe('First');
+    el.setAttribute('aria-label', 'Second');
+    await flush();
+    expect(el.hasAttribute('aria-label')).toBe(false);
+    expect(fieldset.getAttribute('aria-label')).toBe('Second');
+  });
 });

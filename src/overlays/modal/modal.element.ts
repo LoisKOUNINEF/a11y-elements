@@ -1,5 +1,4 @@
 import { A11yModalOverlayElement } from '../core/a11y-modal-overlay-element.js';
-import type { OverlayCloseReason } from '../../core/overlay-registry.js';
 
 /**
  * A centered modal dialog. Consumer content is the light-DOM children.
@@ -23,9 +22,6 @@ export class ModalElement extends A11yModalOverlayElement {
     return [...super.observedAttributes, 'fullscreen'];
   }
 
-  /** Called once this modal has finished closing (after its close transition), with why it closed. */
-  declare onClose?: (reason: OverlayCloseReason) => void;
-
   protected override createBackdrop(): HTMLElement {
     const el = super.createBackdrop();
     if (this.boolAttr('fullscreen')) el.classList.add('a11y-modal-overlay--fullscreen');
@@ -44,11 +40,5 @@ export class ModalElement extends A11yModalOverlayElement {
     const fullscreen = this.boolAttr('fullscreen');
     this._backdrop?.classList.toggle('a11y-modal-overlay--fullscreen', fullscreen);
     this._wrapper?.classList.toggle('a11y-modal-wrapper--fullscreen', fullscreen);
-  }
-
-  protected override _onHidden(name?: string): void {
-    const reason = this._closeReason;
-    super._onHidden(name);
-    this.onClose?.(reason);
   }
 }

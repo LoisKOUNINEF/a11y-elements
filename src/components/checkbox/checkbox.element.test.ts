@@ -135,6 +135,25 @@ describe('a11y-checkbox', () => {
     el.querySelector('input')!.dispatchEvent(new Event('change', { bubbles: true }));
     expect(onChange).toHaveBeenCalledTimes(1);
   });
+
+  it("uses the consumer's own <label> (for rich label content) instead of nesting another", async () => {
+    const el = mount('<label><input type="checkbox"> <span class="a11y-checkbox__label">I accept the <a href="#t">terms</a></span></label>');
+    await flush();
+    const labels = el.querySelectorAll('label');
+    expect(labels).toHaveLength(1);
+    expect(labels[0]!.classList.contains('a11y-checkbox')).toBe(true);
+    expect(labels[0]!.querySelector('.a11y-checkbox__label a')?.textContent).toBe('terms');
+  });
+
+  it("adds and removes its own label text without touching the consumer's", async () => {
+    const el = mount('<label><input type="checkbox"> <span class="a11y-checkbox__label">Mine</span></label>');
+    el.setAttribute('label', 'Generated');
+    await flush();
+    expect([...el.querySelectorAll('.a11y-checkbox__label')].map((span) => span.textContent)).toEqual(['Mine', 'Generated']);
+    el.removeAttribute('label');
+    await flush();
+    expect([...el.querySelectorAll('.a11y-checkbox__label')].map((span) => span.textContent)).toEqual(['Mine']);
+  });
 });
 
 describe('a11y-checkbox — reparenting', () => {

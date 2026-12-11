@@ -203,6 +203,14 @@ describe('a11y-picture — generated from attributes and properties', () => {
     expect(el.getAttribute('aria-hidden')).toBe('true');
   });
 
+  it('reads an empty width or height attribute as unset, not 0', () => {
+    const el = create();
+    el.setAttribute('width', '');
+    el.setAttribute('height', ' ');
+    expect(el.width).toBeUndefined();
+    expect(el.height).toBeUndefined();
+  });
+
   it('passes width, height, loading and sizes to the img', () => {
     const el = create();
     el.image = { fallback: 's.jpg', alt: 'S', width: 640, height: 480, loading: 'eager' };

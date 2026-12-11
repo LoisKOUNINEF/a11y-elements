@@ -1,14 +1,9 @@
-import {
-  A11yPassiveOverlayElement,
-  PASSIVE_OVERLAY_POSITIONS,
-  type PassiveOverlayItem,
-  type PassiveOverlayPosition,
-} from '../core/a11y-passive-overlay-element.js';
-import { getString } from '../../core/strings.js';
-import { h, type Content } from '../../core/dom.js';
+import { PASSIVE_OVERLAY_POSITIONS, type PassiveOverlayPosition } from '../core/a11y-passive-overlay-element.js';
+import { A11yNoticeRegionElement, type NoticeItem, type NoticeType } from '../core/a11y-notice-region-element.js';
+import type { Content } from '../../core/dom.js';
 import { doc } from '../../core/safe-dom.js';
 
-export type SnackbarType = 'info' | 'success' | 'error' | 'warning';
+export type SnackbarType = NoticeType;
 
 export interface NotifyOptions {
   type?: SnackbarType;
@@ -23,16 +18,7 @@ export interface NotifyOptions {
   maxStack?: number;
 }
 
-interface SnackbarItem extends PassiveOverlayItem {
-  type?: SnackbarType;
-  onClose?: () => void;
-}
-
-interface ActiveToast {
-  el: HTMLElement;
-  onClose?: () => void;
-  cancelAutoDismiss: () => void;
-}
+type SnackbarItem = NoticeItem;
 
 /**
  * A toast notification region. Auto-dismisses after `duration`ms — default
@@ -48,77 +34,24 @@ interface ActiveToast {
  * bottom. Every toast has a round × close button in its top-right corner that
  * dismisses it early (without calling `onAction`). It's named by
  * `dismiss-label="…"`, else `setStrings({ dismiss })`. `onClose` runs
- * whenever a toast that was shown goes away, timeout included.
+ * whenever a toast that was shown goes away, timeout included. Dismissing the
+ * focused toast moves focus on (see `A11yNoticeRegionElement`).
  *
  * While the region stays in the page, toasts finish their own timers
  * regardless of navigation (call `dismissAll()` to clear them). Removing the
  * region from the document drops its toasts, queued ones included, and
  * cancels their timers; re-adding it starts empty.
  */
-export class SnackbarElement extends A11yPassiveOverlayElement<SnackbarItem> {
+export class SnackbarElement extends A11yNoticeRegionElement<SnackbarItem> {
+  protected readonly block = 'a11y-snackbar';
+  protected override readonly atomic = true;
   /** One container per position, created on first use. */
   private _containers = new Map<PassiveOverlayPosition, HTMLElement>();
-  private _active: ActiveToast[] = [];
-
-  static override get observedAttributes(): string[] {
-    return [...super.observedAttributes, 'dismiss-label'];
-  }
-
-  /** The accessible name of each toast's close button. */
-  get dismissLabel(): string {
-    return this.stringAttr('dismiss-label', getString('dismiss'));
-  }
-
-  override attributeChangedCallback(name: string, oldValue: string | null, newValue: string | null): void {
-    super.attributeChangedCallback(name, oldValue, newValue);
-    if (name === 'dismiss-label' && oldValue !== newValue) this._relabelDismissButtons();
-  }
-
-  protected override onStringsChange(): void {
-    this._relabelDismissButtons();
-  }
-
-  private _relabelDismissButtons(): void {
-    for (const btn of this.querySelectorAll('.a11y-snackbar__close')) btn.setAttribute('aria-label', this.dismissLabel);
-  }
 
   override connectedCallback(): void {
     super.connectedCallback();
     this.classList.add('a11y-snackbar-region');
     this._drainQueue();
-  }
-
-  private _container(position: PassiveOverlayPosition): HTMLElement {
-    let container = this._containers.get(position);
-    if (!container) {
-      container = doc.createElement('div');
-      // `__top` / `__bottom`: the class names of the two containers before corners existed.
-      container.className = `a11y-snackbar-region__stack${position === 'top' || position === 'bottom' ? ` a11y-snackbar-region__${position}` : ''}`;
-      container.dataset.position = position;
-      this._containers.set(position, container);
-      this.append(container);
-    }
-    return container;
-  }
-
-  /**
-   * Removes every showing toast (calling its `onClose`) and drops queued
-   * ones silently, without calling `onAction`.
-   */
-  dismissAll(): void {
-    this._queue = [];
-    this._cancelAutoDismissTimers();
-    const toClose = this._active;
-    this._active = [];
-    this._activeCount = 0;
-    toClose.forEach(({ el, onClose }) => {
-      el.remove();
-      onClose?.();
-    });
-  }
-
-  protected override _onRemoved(): void {
-    this.dismissAll();
   }
 
   notify(message: Content, options: NotifyOptions = {}): void {
@@ -134,50 +67,25 @@ export class SnackbarElement extends A11yPassiveOverlayElement<SnackbarItem> {
     });
   }
 
-  protected _showItem(item: SnackbarItem): void {
-    const type = item.type ?? 'info';
+  /** Default 3000 ms, or 10000 with an action button (time to reach it). */
+  protected override _durationFor(item: SnackbarItem): number {
+    return item.duration ?? (item.actionText ? 10_000 : 3000);
+  }
+
+  protected _containerFor(item: SnackbarItem): HTMLElement {
     const position =
       (item.position && PASSIVE_OVERLAY_POSITIONS.includes(item.position) ? item.position : undefined) ??
       this._cssPosition('--a11y-snackbar-position', PASSIVE_OVERLAY_POSITIONS) ??
       'bottom';
-    const duration = item.duration ?? (item.actionText ? 10_000 : 3000);
-    const container = this._container(position);
-
-    const el = doc.createElement('div');
-    el.className = `a11y-snackbar a11y-snackbar--${type}`;
-    el.setAttribute('role', type === 'error' ? 'alert' : 'status');
-    el.setAttribute('aria-live', type === 'error' ? 'assertive' : 'polite');
-    el.setAttribute('aria-atomic', 'true');
-    el.append(h('span', { class: 'a11y-snackbar__message' }, item.message));
-    if (item.actionText) el.append(h('button', { type: 'button', class: 'a11y-snackbar__action' }, item.actionText));
-    el.append(h('button', { type: 'button', class: 'a11y-snackbar__close', 'aria-label': this.dismissLabel }, '\u00d7'));
-
-    container.appendChild(el);
-
-    const entry: ActiveToast = { el, onClose: item.onClose, cancelAutoDismiss: () => {} };
-    this._active.push(entry);
-
-    /** Takes the toast off screen and counts it out; false if it was already gone (e.g. `dismissAll()` ran). */
-    const remove = (): boolean => {
-      if (!this._active.includes(entry)) return false;
-      entry.cancelAutoDismiss();
-      el.remove();
-      this._active = this._active.filter((a) => a !== entry);
-      // Counted out before the callbacks run: a `dismissAll()` from there resets the count itself.
-      this._onItemDismissed();
-      return true;
-    };
-    const dismiss = (): void => {
-      if (remove()) item.onClose?.();
-    };
-
-    entry.cancelAutoDismiss = this._autoDismiss(el, duration, dismiss);
-
-    el.querySelector<HTMLButtonElement>('.a11y-snackbar__action')?.addEventListener('click', () => {
-      if (!remove()) return;
-      item.onAction?.();
-      item.onClose?.();
-    });
-    el.querySelector<HTMLButtonElement>('.a11y-snackbar__close')?.addEventListener('click', dismiss);
+    let container = this._containers.get(position);
+    if (!container) {
+      container = doc.createElement('div');
+      // `__top` / `__bottom`: the class names of the two containers before corners existed.
+      container.className = `a11y-snackbar-region__stack${position === 'top' || position === 'bottom' ? ` a11y-snackbar-region__${position}` : ''}`;
+      container.dataset.position = position;
+      this._containers.set(position, container);
+      this.append(container);
+    }
+    return container;
   }
 }

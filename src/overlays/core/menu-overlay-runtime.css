@@ -1,5 +1,7 @@
 /* Shared menu-item styling, consumed by dropdown and context-menu. */
-[role='menuitem'] {
+[role='menuitem'],
+[role='menuitemcheckbox'],
+[role='menuitemradio'] {
   padding: var(--a11y-menu-item-padding, 0.5rem 1rem);
   cursor: pointer;
   color: var(--a11y-menu-item-color-text, var(--a11y-color-text-default, #111827));
@@ -7,17 +9,45 @@
 }
 
 [role='menuitem']:hover,
-[role='menuitem']:focus-visible {
+[role='menuitem']:focus-visible,
+[role='menuitemcheckbox']:hover,
+[role='menuitemcheckbox']:focus-visible,
+[role='menuitemradio']:hover,
+[role='menuitemradio']:focus-visible {
   background-color: var(--a11y-menu-item-color-secondary-hover, var(--a11y-color-text-muted, #4b5563));
   color: var(--a11y-menu-item-color-background, var(--a11y-color-surface, #ffffff));
 }
 
-[role='menuitem'][aria-disabled='true'] {
+[role='menuitem'][aria-disabled='true'],
+[role='menuitemcheckbox'][aria-disabled='true'],
+[role='menuitemradio'][aria-disabled='true'] {
   cursor: not-allowed;
   opacity: var(--a11y-menu-item-disabled-opacity, 0.5);
 }
 
-[role='menuitem'][aria-disabled='true']:hover {
+[role='menuitem'][aria-disabled='true']:hover,
+[role='menuitemcheckbox'][aria-disabled='true']:hover,
+[role='menuitemradio'][aria-disabled='true']:hover {
   background-color: transparent;
   color: var(--a11y-menu-item-color-text, var(--a11y-color-text-default, #111827));
+}
+
+/* The checked state, visible: a mark in a fixed-width column, empty when unchecked. Hidden from
+   assistive tech (`/ ''`), which already gets `aria-checked`. */
+[role='menuitemcheckbox']::before,
+[role='menuitemradio']::before {
+  content: '';
+  display: inline-block;
+  width: var(--a11y-menu-item-check-width, 1.5em);
+  text-align: start;
+}
+
+[role='menuitemcheckbox'][aria-checked='true']::before {
+  content: '✓';
+  content: '✓' / '';
+}
+
+[role='menuitemradio'][aria-checked='true']::before {
+  content: '●';
+  content: '●' / '';
 }

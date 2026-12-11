@@ -88,6 +88,12 @@ export class FileInputElement extends A11yFieldElement<File[]> {
     this._afterSilentChange(control);
   }
 
+  /** Also re-syncs, so the remove buttons follow the fieldset's disabled state. */
+  override formDisabledCallback(disabled: boolean): void {
+    super.formDisabledCallback(disabled);
+    if (this._connected) this._sync();
+  }
+
   override formResetCallback(): void {
     super.formResetCallback();
     // The form empties `input.files` itself; only this element's copy is left.
@@ -267,7 +273,7 @@ export class FileInputElement extends A11yFieldElement<File[]> {
 
   /** Adds files the user picked or dropped, then lists, announces and (for drops) fires `input`/`change`. */
   private _addFromUser(control: HTMLInputElement, incoming: File[], dispatch: boolean): void {
-    const { files, added, rejected } = this._intake(control, incoming, this._files);
+    const { files, added, rejected, duplicates } = this._intake(control, incoming, this._files);
     this._files = files;
     this._commit(control);
     this._renderList();
@@ -276,6 +282,8 @@ export class FileInputElement extends A11yFieldElement<File[]> {
     const messages: string[] = [];
     if (added.length === 1) messages.push(formatString(getString('fileAdded'), { name: added[0]!.name }));
     else if (added.length > 1) messages.push(formatString(getString('filesAdded'), { count: String(added.length) }));
+    // Without a word, a file picked again would look like a pick that did nothing.
+    for (const file of duplicates) messages.push(formatString(getString('fileAlreadyAdded'), { name: file.name }));
     this._announce([...messages, ...rejected]);
 
     if (dispatch) {
@@ -286,11 +294,15 @@ export class FileInputElement extends A11yFieldElement<File[]> {
 
   /**
    * Checks `incoming` against `accept`, `max-size` and `max-files`. With
-   * `multiple`, new files join `current` (skipping ones already there);
+   * `multiple`, new files join `current` (skipping, as `duplicates`, ones already there);
    * without, the first acceptable one replaces it — and if none is, `current`
    * stays.
    */
-  private _intake(control: HTMLInputElement, incoming: File[], current: File[]): { files: File[]; added: File[]; rejected: string[] } {
+  private _intake(
+    control: HTMLInputElement,
+    incoming: File[],
+    current: File[],
+  ): { files: File[]; added: File[]; rejected: string[]; duplicates: File[] } {
     const multiple = control.multiple;
     const maxFiles = multiple ? Math.max(1, Math.floor(this.numberAttr('max-files', Infinity))) : 1;
     const maxSize = parseSize(this.getAttribute('max-size'));
@@ -301,11 +313,15 @@ export class FileInputElement extends A11yFieldElement<File[]> {
     const files = multiple ? [...current] : [];
     const added: File[] = [];
     const rejected: string[] = [];
+    const duplicates: File[] = [];
     const reject = (key: 'fileTypeRejected' | 'fileSizeRejected' | 'fileCountRejected', attribute: string, file: File) =>
       rejected.push(formatString(this.stringAttr(attribute, getString(key)), { ...values, name: file.name }));
 
     for (const file of incoming) {
-      if (files.some((kept) => sameFile(kept, file))) continue;
+      if (files.some((kept) => sameFile(kept, file))) {
+        duplicates.push(file);
+        continue;
+      }
       if (!matchesAccept(file, control.accept)) reject('fileTypeRejected', 'type-rejected-message', file);
       else if (maxSize != null && file.size > maxSize) reject('fileSizeRejected', 'size-rejected-message', file);
       else if (files.length >= maxFiles) reject('fileCountRejected', 'count-rejected-message', file);
@@ -314,7 +330,7 @@ export class FileInputElement extends A11yFieldElement<File[]> {
         added.push(file);
       }
     }
-    return { files: multiple || added.length ? files : [...current], added, rejected };
+    return { files: multiple || added.length ? files : [...current], added, rejected, duplicates };
   }
 
   private _afterSilentChange(control: HTMLInputElement): void {

@@ -1,21 +1,13 @@
-import { STRINGS_CHANGE_EVENT } from './strings.js';
-import { doc } from './safe-dom.js';
-
-type Listener = [target: EventTarget, type: string, handler: EventListener, options?: AddEventListenerOptions | boolean];
+import { A11yBaseElement, type A11yListener } from './a11y-base-element.js';
 
 /**
- * Base class for every element in this library. Light DOM only — elements
- * render real child markup styled by the consumer's own CSS, not a shadow
- * root.
- *
- * Lifecycle mirrors the old `onBeforeRender -> render template ->
- * onAfterRender` pipeline this library used to run through a proprietary
- * framework, just mapped onto native custom-element callbacks:
+ * An element that renders its children from its attributes: the base of the simple components
+ * (progress, spinner, avatar…), and the one to subclass for your own. Built on `A11yBaseElement`,
+ * which has the shared toolkit (`listen()`, `emit()`, attribute helpers, `setCssVar()`…).
  *
  *   connectedCallback        -> first update()
  *   attributeChangedCallback -> update() for any observed attribute change
- *   disconnectedCallback     -> remove all tracked listeners, then onDisconnect()
- *   setStrings()             -> onStringsChange(), for subclasses that define it
+ *   update()                 -> onBeforeRender() -> render() -> onAfterRender()
  *
  * Subclasses list attributes to watch via `static observedAttributes` and
  * implement `render()` to return the element's children as nodes (or `null`
@@ -23,70 +15,38 @@ type Listener = [target: EventTarget, type: string, handler: EventListener, opti
  * property setters that need to reflect into the DOM should just mutate the
  * attribute — `attributeChangedCallback` re-renders synchronously while
  * connected, so state and DOM never drift out of sync across a render.
+ *
+ * A listener added with `listen()` during a render (typically in `onAfterRender()`, on nodes it
+ * just built) is removed at the next render, which adds it again; any other lasts until disconnect.
  */
-export abstract class A11yElement extends HTMLElement {
-  protected _connected = false;
-  private _listeners: Listener[] = [];
+export abstract class A11yElement extends A11yBaseElement {
   private _updating = false;
-  /** CSS vars `setCssVar()` currently owns → the consumer's inline value it replaced ('' if none). */
-  private _cssVarOwned = new Map<string, string>();
-  /** The `document` listener `_watchStrings()` added, if any — outside `listen()`, whose listeners every render clears. */
-  private _stringsListener: EventListener | null = null;
+  /** Listeners added during the last render: the next one replaces them. */
+  private _renderListeners: A11yListener[] = [];
 
-  connectedCallback(): void {
-    this._initConnect();
-    this._connected = true;
+  override connectedCallback(): void {
+    super.connectedCallback();
     this.update();
   }
 
-  disconnectedCallback(): void {
-    this._connected = false;
-    this._cleanupListeners();
-    if (this._stringsListener) doc.removeEventListener(STRINGS_CHANGE_EVENT, this._stringsListener);
-    this._stringsListener = null;
-    this.onDisconnect?.();
+  override disconnectedCallback(): void {
+    this._removeListeners(this._renderListeners);
+    this._renderListeners = [];
+    super.disconnectedCallback();
   }
 
-  /**
-   * Connect-time setup shared by every base class. Every `connectedCallback`
-   * override that doesn't call super must call this itself, before setting
-   * `_connected` (so replayed setters only write attributes, and the normal
-   * connect path then acts on them).
-   */
-  protected _initConnect(): void {
-    this._upgradeProperties();
-    this._watchStrings();
-  }
-
-  /**
-   * A property set on the element before its class was defined (e.g.
-   * `el.open = true` before a lazy-loaded bundle runs) is an own property
-   * that shadows the class accessor. Replay each one through the setter.
-   */
-  private _upgradeProperties(): void {
-    for (let proto = Object.getPrototypeOf(this); proto && proto !== HTMLElement.prototype; proto = Object.getPrototypeOf(proto)) {
-      for (const name of Object.getOwnPropertyNames(proto)) {
-        if (!Object.prototype.hasOwnProperty.call(this, name) || !Object.getOwnPropertyDescriptor(proto, name)?.set) continue;
-        const self = this as unknown as Record<string, unknown>;
-        const value = self[name];
-        delete self[name];
-        self[name] = value;
-      }
-    }
-  }
-
-  /** Subscribes `onStringsChange()` (when defined) to `setStrings()` until disconnect. */
-  private _watchStrings(): void {
-    if (!this.onStringsChange || this._stringsListener) return;
-    this._stringsListener = () => {
-      if (this._connected) this.onStringsChange?.();
-    };
-    doc.addEventListener(STRINGS_CHANGE_EVENT, this._stringsListener);
-  }
-
-  attributeChangedCallback(_name: string, oldValue: string | null, newValue: string | null): void {
+  override attributeChangedCallback(_name: string, oldValue: string | null, newValue: string | null): void {
     if (oldValue === newValue || !this._connected) return;
     this.update();
+  }
+
+  protected override listen(target: EventTarget, type: string, handler: EventListener, options?: AddEventListenerOptions | boolean): void {
+    if (!this._updating) {
+      super.listen(target, type, handler, options);
+      return;
+    }
+    target.addEventListener(type, handler, options);
+    this._renderListeners.push([target, type, handler, options]);
   }
 
   protected update(): void {
@@ -95,7 +55,8 @@ export abstract class A11yElement extends HTMLElement {
     if (this._updating) return;
     this._updating = true;
     try {
-      this._cleanupListeners();
+      this._removeListeners(this._renderListeners);
+      this._renderListeners = [];
       this.onBeforeRender?.();
       const rendered = this.render();
       if (rendered !== null) {
@@ -122,86 +83,6 @@ export abstract class A11yElement extends HTMLElement {
 
   /** Runs after `render()` replaces the children. Typical use: query into fresh markup, wire listeners, set DOM-only properties. */
   protected onAfterRender?(): void;
-
-  /** Runs once, after listener cleanup, when the element leaves the DOM. */
-  protected onDisconnect?(): void;
-
-  /** Runs after `setStrings()`/`resetStrings()` while connected. Define it to re-apply any built-in string this element shows. */
-  protected onStringsChange?(): void;
-
-  /**
-   * Adds a listener and tracks it for automatic removal on the next render
-   * and on disconnect — the direct replacement for the old framework's
-   * `[el, type, handler]` cleanup-array convention.
-   */
-  protected listen(
-    target: EventTarget,
-    type: string,
-    handler: EventListener,
-    options?: AddEventListenerOptions | boolean,
-  ): void {
-    target.addEventListener(type, handler, options);
-    this._listeners.push([target, type, handler, options]);
-  }
-
-  private _cleanupListeners(): void {
-    for (const [target, type, handler, options] of this._listeners) {
-      target.removeEventListener(type, handler, options);
-    }
-    this._listeners = [];
-  }
-
-  /** Dispatches a bubbling CustomEvent from this element. */
-  protected emit<T = unknown>(type: string, detail?: T): boolean {
-    return this.dispatchEvent(new CustomEvent<T>(type, { bubbles: true, detail: detail as T }));
-  }
-
-  // --- small attribute-reflection helpers, shared across components ---
-
-  protected stringAttr(name: string, fallback = ''): string {
-    return this.getAttribute(name) ?? fallback;
-  }
-
-  protected optionalStringAttr(name: string): string | undefined {
-    return this.getAttribute(name) ?? undefined;
-  }
-
-  protected boolAttr(name: string): boolean {
-    return this.hasAttribute(name);
-  }
-
-  /** The attribute as a number; `fallback` when it's missing, empty/blank (`Number('')` would be 0) or not a number. */
-  protected numberAttr(name: string, fallback: number): number {
-    const value = this.getAttribute(name);
-    if (value == null || value.trim() === '') return fallback;
-    const parsed = Number(value);
-    return Number.isNaN(parsed) ? fallback : parsed;
-  }
-
-  protected setBoolAttr(name: string, value: boolean): void {
-    if (value) this.setAttribute(name, '');
-    else this.removeAttribute(name);
-  }
-
-  /**
-   * Sets a CSS custom property on this element while `value` is truthy. When
-   * it isn't, only a property this method set itself is undone — restored to
-   * the consumer's own inline value from before (or removed if there was
-   * none) — so a consumer's `style="--a11y-…: …"` survives when the matching
-   * attribute is absent.
-   */
-  protected setCssVar(name: string, value: string | null | undefined): void {
-    if (value) {
-      if (!this._cssVarOwned.has(name)) this._cssVarOwned.set(name, this.style.getPropertyValue(name));
-      this.style.setProperty(name, value);
-      return;
-    }
-    if (!this._cssVarOwned.has(name)) return;
-    const previous = this._cssVarOwned.get(name)!;
-    this._cssVarOwned.delete(name);
-    if (previous) this.style.setProperty(name, previous);
-    else this.style.removeProperty(name);
-  }
 }
 
 function sameChildren(parent: Node, nodes: readonly Node[]): boolean {

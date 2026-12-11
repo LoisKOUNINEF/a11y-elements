@@ -31,10 +31,14 @@ import { doc } from '../../core/safe-dom.js';
  * Initial focus: `initial-focus="…"` (an id, else a selector, looked up inside
  * the content), else a descendant with `autofocus`, else the first focusable
  * element — the × close button when dismissible.
+ *
+ * Focus on close returns to the element that had it before opening. When
+ * that element has left the page meanwhile, `fallback-focus="…"` (an id, else
+ * a selector, looked up in the document) takes it instead of `<body>`.
  */
 export abstract class A11yModalOverlayElement extends A11yOverlayElement {
   static override get observedAttributes(): string[] {
-    return ['open', 'non-dismissible', 'dialog-label', 'close-label', 'initial-focus'];
+    return ['open', 'non-dismissible', 'dialog-label', 'close-label', 'initial-focus', 'fallback-focus'];
   }
 
   protected _backdrop: HTMLElement | null = null;
@@ -58,6 +62,15 @@ export abstract class A11yModalOverlayElement extends A11yOverlayElement {
   /** The `initial-focus` attribute: an id or selector of the element to focus on open. */
   get initialFocus(): string {
     return this.stringAttr('initial-focus');
+  }
+
+  /**
+   * The `fallback-focus` attribute: an id or selector of the element to focus
+   * on close when the one that had focus before opening is gone (removed from
+   * the page meanwhile, e.g. a deleted list item's button).
+   */
+  get fallbackFocus(): string {
+    return this.stringAttr('fallback-focus');
   }
 
   /** The close button's accessible name. */
@@ -99,6 +112,7 @@ export abstract class A11yModalOverlayElement extends A11yOverlayElement {
       escapeDeactivates: () => this.dismissible, // asked on each press: `non-dismissible` can change while open
       onDeactivate: () => this.close('escape'),
       initialFocus: () => this._initialFocusTarget(),
+      fallbackFocus: () => findByRef(this.fallbackFocus, doc),
     };
   }
 
@@ -135,6 +149,14 @@ export abstract class A11yModalOverlayElement extends A11yOverlayElement {
 
     backdrop.addEventListener('click', (e: MouseEvent) => {
       if (e.target === backdrop && this.dismissible) this.close('backdrop');
+    });
+    // A press on the backdrop of a dialog that stays open would drop focus to <body>, losing
+    // screen readers' place: focus the dialog instead, as a native modal <dialog> does.
+    backdrop.addEventListener('mousedown', (e: MouseEvent) => {
+      if (e.target !== backdrop || this.dismissible) return;
+      e.preventDefault();
+      if (!wrapper.hasAttribute('tabindex')) wrapper.setAttribute('tabindex', '-1'); // the trap removes it on close
+      wrapper.focus();
     });
 
     // Focus goes to the dialog itself now, and to its first control (or initial focus) once
@@ -264,5 +286,17 @@ export abstract class A11yModalOverlayElement extends A11yOverlayElement {
     if (!heading) return;
     if (!heading.id) heading.id = nextId('a11y-dialog-title');
     wrapper.setAttribute('aria-labelledby', heading.id);
+  }
+}
+
+/** The element `ref` names in `root`: an id first, else a selector. `null` for an empty or invalid ref. */
+function findByRef(ref: string, root: { getElementById(id: string): HTMLElement | null; querySelector<E extends Element = Element>(selectors: string): E | null }): HTMLElement | null {
+  if (!ref) return null;
+  const byId = root.getElementById(ref);
+  if (byId) return byId;
+  try {
+    return root.querySelector<HTMLElement>(ref);
+  } catch {
+    return null; // not a valid selector
   }
 }

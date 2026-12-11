@@ -171,3 +171,71 @@ describe('a11y-dropdown — clicking the trigger of an open menu', () => {
   });
 });
 
+describe('a11y-dropdown — trigger replaced', () => {
+  it('moves its ARIA and click handling to a trigger replaced by a new element with the same id', async () => {
+    const el = mount();
+    const next = document.createElement('button');
+    next.id = 'trigger';
+    anchor.replaceWith(next);
+    await Promise.resolve();
+    expect(next.getAttribute('aria-haspopup')).toBe('menu');
+    expect(next.getAttribute('aria-controls')).toBe(el.id);
+    expect(next.getAttribute('aria-expanded')).toBe('false');
+    expect(anchor.hasAttribute('aria-haspopup')).toBe(false);
+    next.click();
+    expect(el.open).toBe(true);
+    expect(next.getAttribute('aria-expanded')).toBe('true');
+  });
+});
+
+describe('a11y-dropdown — arrow keys on the trigger', () => {
+  function press(k: string): KeyboardEvent {
+    const e = new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true });
+    anchor.dispatchEvent(e);
+    return e;
+  }
+
+  it('ArrowDown opens the menu with focus on the first item', () => {
+    const el = mount();
+    anchor.focus();
+    const e = press('ArrowDown');
+    expect(e.defaultPrevented).toBe(true);
+    expect(el.open).toBe(true);
+    expect(document.activeElement!.textContent).toBe('Edit');
+  });
+
+  it('ArrowUp opens the menu with focus on the last item', () => {
+    const el = mount();
+    anchor.focus();
+    press('ArrowUp');
+    expect(el.open).toBe(true);
+    expect(document.activeElement!.textContent).toBe('Delete');
+  });
+
+  it('ArrowUp skips a disabled last item', () => {
+    const el = mount();
+    el.lastElementChild!.setAttribute('aria-disabled', 'true');
+    anchor.focus();
+    press('ArrowUp');
+    expect(document.activeElement!.textContent).toBe('Edit');
+  });
+
+  it('a later open by click focuses the first item again', () => {
+    const el = mount();
+    press('ArrowUp');
+    el.open = false;
+    anchor.click();
+    expect(document.activeElement!.textContent).toBe('Edit');
+  });
+
+  it('leaves other keys and modified arrows alone, and stops listening once unbound', () => {
+    const el = mount();
+    expect(press('ArrowLeft').defaultPrevented).toBe(false);
+    const alt = new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, bubbles: true, cancelable: true });
+    anchor.dispatchEvent(alt);
+    expect(el.open).toBe(false);
+    el.remove();
+    press('ArrowDown');
+    expect(el.open).toBe(false);
+  });
+});

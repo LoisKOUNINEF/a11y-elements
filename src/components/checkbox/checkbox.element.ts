@@ -1,7 +1,7 @@
 import { A11yWrapperElement } from '../../core/a11y-wrapper-element.js';
-import { syncClass, syncText } from '../../core/dom-sync.js';
+import { syncClass } from '../../core/dom-sync.js';
+import { ensureControlLabel, syncLabelText } from '../../core/wrapper-parts.js';
 import type { ValueElement } from '../../core/value-element.js';
-import { doc } from '../../core/safe-dom.js';
 
 /**
  * Enhances a real `<input type="checkbox">` authored by the consumer with a
@@ -56,41 +56,15 @@ export class CheckboxElement extends A11yWrapperElement implements ValueElement<
     const input = this._input();
     if (!input) return;
 
-    const wrapper = this._ensureWrapper(input);
+    const label = ensureControlLabel(this, input, 'a11y-checkbox');
     syncClass(input, 'a11y-checkbox__input', true);
     // Only when the attribute changes: a click clears `indeterminate` natively, and the consumer may set
     // the property directly — an unrelated re-sync (label, disabled…) must not put the attribute's back.
     const indeterminate = this.boolAttr('indeterminate');
     if ((this._appliedIndeterminate.get(input) ?? false) !== indeterminate) input.indeterminate = indeterminate;
     this._appliedIndeterminate.set(input, indeterminate);
-    this._syncLabel(wrapper);
+    syncLabelText(label, 'a11y-checkbox', this.optionalStringAttr('label'), 'after');
 
     this.wireOnce(input, () => this.listen(input, 'change', () => this.onChange?.(input.checked)));
-  }
-
-  private _ensureWrapper(input: HTMLInputElement): HTMLLabelElement {
-    const existing = input.closest<HTMLLabelElement>('label.a11y-checkbox');
-    if (existing && existing.parentElement === this) return existing;
-
-    const wrapper = doc.createElement('label');
-    wrapper.className = 'a11y-checkbox';
-    input.replaceWith(wrapper);
-    wrapper.appendChild(input);
-    return wrapper;
-  }
-
-  private _syncLabel(wrapper: HTMLLabelElement): void {
-    const text = this.optionalStringAttr('label');
-    let span = wrapper.querySelector<HTMLElement>('.a11y-checkbox__label');
-    if (!text) {
-      span?.remove();
-      return;
-    }
-    if (!span) {
-      span = doc.createElement('span');
-      span.className = 'a11y-checkbox__label';
-      wrapper.appendChild(span);
-    }
-    syncText(span, text);
   }
 }

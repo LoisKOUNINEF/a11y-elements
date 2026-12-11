@@ -4,35 +4,30 @@ function toMs(value: string): number {
   return value.trim().endsWith('ms') ? n : n * 1000;
 }
 
-/** The named property with the longest `duration + delay`, or `null` when it's `all`/unknown. */
-function longestTransitionProperty(el: Element): string | null {
+/**
+ * The longest `duration + delay` of `el`'s computed transitions, in ms, and
+ * its property: `null` when that's `all`/`none`. CSS repeats the shorter of
+ * the duration and delay lists to match `transition-property`.
+ */
+function longestTransition(el: Element): { ms: number; property: string | null } {
   const style = getComputedStyle(el);
   const properties = style.transitionProperty.split(',').map((p) => p.trim());
   const durations = style.transitionDuration.split(',').map(toMs);
   const delays = style.transitionDelay.split(',').map(toMs);
-  let best: string | null = null;
-  let bestMs = -1;
-  // CSS repeats the shorter lists to match `transition-property`.
-  properties.forEach((property, i) => {
+  let ms = 0;
+  let property: string | null = null;
+  properties.forEach((name, i) => {
     const total = (durations[i % durations.length] ?? 0) + (delays[i % delays.length] ?? 0);
-    if (total > bestMs) {
-      bestMs = total;
-      best = property;
+    if (total > ms) {
+      ms = total;
+      property = name;
     }
   });
-  return best && best !== 'all' && best !== 'none' ? best : null;
-}
-
-/** Longest `transition-duration + transition-delay` pair currently computed for `el`, in ms. */
-function longestTransitionMs(el: Element): number {
-  const style = getComputedStyle(el);
-  const durations = style.transitionDuration.split(',').map(toMs);
-  const delays = style.transitionDelay.split(',').map(toMs);
-  return durations.reduce((max, d, i) => Math.max(max, d + (delays[i % delays.length] ?? 0)), 0);
+  return { ms, property: property && property !== 'all' && property !== 'none' ? property : null };
 }
 
 /**
- * Calls `done` once `el`'s own close transition has finished, and returns a
+ * Calls `done` once `el`'s own transition (opening or closing) has finished, and returns a
  * function that cancels the wait (without calling `done`).
  *
  * A bare `transitionend` listener isn't enough on its own:
@@ -40,8 +35,7 @@ function longestTransitionMs(el: Element): number {
  *   stylesheet not loaded, a `0s` duration, or a reduced-motion reset
  *   (`transition: none`) — which would leave the overlay stuck half-closed;
  * - it bubbles, so a descendant's unrelated transition (e.g. a hovered
- *   button's background fade) would end the wait early.
- *
+ *   button's background fade) would end the wait early;
  * - each transitioned property fires its own, so with `opacity .15s,
  *   transform .3s` the first one arrives halfway through.
  *
@@ -53,13 +47,12 @@ function longestTransitionMs(el: Element): number {
  * didn't actually change).
  */
 export function whenTransitionDone(el: Element, done: () => void): () => void {
-  const ms = longestTransitionMs(el);
+  const { ms, property: longest } = longestTransition(el);
   if (ms <= 0) {
     done();
     return () => {};
   }
 
-  const longest = longestTransitionProperty(el);
   let settled = false;
   const settle = (run: boolean): void => {
     if (settled) return;

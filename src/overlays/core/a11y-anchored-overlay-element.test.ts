@@ -82,6 +82,43 @@ describe('A11yAnchoredOverlayElement', () => {
     expect(document.querySelector('.a11y-anchored-overlay-wrapper')!.getAttribute('data-placement')).toBe('top');
   });
 
+  it('measures the wrapper without its transform: the opening scale(0.97) does not shrink it', () => {
+    // A 100x50 wrapper at scale(0.97): getBoundingClientRect() reports 97x48.5 until the animation ends.
+    stubRect(anchor, { top: 780, left: 940, right: 1000, bottom: 795, width: 60, height: 15 });
+    const el = mount();
+    el.open = true;
+    const wrapper = el.closest<HTMLElement>('.a11y-anchored-overlay-wrapper')!;
+    stubRect(wrapper, { width: 97, height: 48.5 });
+    const real = window.getComputedStyle;
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((target, pseudo) =>
+      target === wrapper ? ({ transform: 'matrix(0.97, 0, 0, 0.97, 0, 0)' } as CSSStyleDeclaration) : real(target, pseudo),
+    );
+    el.updatePosition();
+
+    expect(wrapper.getAttribute('data-placement')).toBe('top');
+    expect(wrapper.style.top).toBe(`${780 - 8 - 50}px`);
+    expect(wrapper.style.left).toBe(`${1000 - 100 - 8}px`); // clamped to the viewport, offset kept
+  });
+
+  it('reads 3D and absent transforms too', () => {
+    stubRect(anchor, { top: 100, left: 940, right: 1000, bottom: 130, width: 60, height: 30 });
+    const el = mount();
+    el.open = true;
+    const wrapper = el.closest<HTMLElement>('.a11y-anchored-overlay-wrapper')!;
+    stubRect(wrapper, { width: 50, height: 25 });
+    const real = window.getComputedStyle;
+    let transform = 'matrix3d(0.5, 0, 0, 0, 0, 0.5, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)';
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((target, pseudo) =>
+      target === wrapper ? ({ transform } as CSSStyleDeclaration) : real(target, pseudo),
+    );
+    el.updatePosition();
+    expect(wrapper.style.left).toBe(`${1000 - 100 - 8}px`); // 50 / 0.5
+
+    transform = 'none';
+    el.updatePosition();
+    expect(wrapper.style.left).toBe(`${1000 - 50 - 8}px`);
+  });
+
   it('closes on Escape when not trapping focus', () => {
     const el = mount();
     el.open = true;
@@ -148,6 +185,49 @@ describe('A11yAnchoredOverlayElement', () => {
     // rule keyed on this class — see popover.css et al. — actually re-hides
     // the element once the close transition finishes.
     expect(el.classList.contains('a11y-anchored-overlay-content')).toBe(false);
+  });
+});
+
+describe('A11yAnchoredOverlayElement — placement values and text direction', () => {
+  /** Opens with `placement`, the anchor at x 100–150, y 100–130, the wrapper 120×40; returns the wrapper. */
+  function openWith(placement: string): HTMLElement {
+    stubRect(anchor, { top: 100, left: 100, right: 150, bottom: 130, width: 50, height: 30 });
+    const el = mount();
+    el.setAttribute('placement', placement);
+    el.open = true;
+    const wrapper = el.closest<HTMLElement>('.a11y-anchored-overlay-wrapper')!;
+    stubRect(wrapper, { width: 120, height: 40 });
+    el.updatePosition();
+    return wrapper;
+  }
+
+  it('an unknown placement falls back to bottom', () => {
+    const wrapper = openWith('bottm');
+    expect(wrapper.getAttribute('data-placement')).toBe('bottom');
+    expect(wrapper.style.top).toBe('138px');
+  });
+
+  it('an unknown alignment is dropped, keeping the side', () => {
+    expect(openWith('top-middle').getAttribute('data-placement')).toBe('top');
+  });
+
+  it('-start and -end follow the text direction on the top and bottom sides', () => {
+    expect(openWith('bottom-start').style.left).toBe('100px'); // left edges lined up
+    document.body.innerHTML = '';
+    anchor = document.body.appendChild(document.createElement('button'));
+    anchor.id = 'trigger';
+    anchor.style.direction = 'rtl';
+    expect(openWith('bottom-start').style.left).toBe('30px'); // right edges lined up: 150 − 120
+    document.body.innerHTML = '';
+    anchor = document.body.appendChild(document.createElement('button'));
+    anchor.id = 'trigger';
+    anchor.style.direction = 'rtl';
+    expect(openWith('bottom-end').style.left).toBe('100px');
+  });
+
+  it('on the left and right sides, -start and -end stay top and bottom whatever the direction', () => {
+    anchor.style.direction = 'rtl';
+    expect(openWith('right-start').style.top).toBe('100px');
   });
 });
 

@@ -507,6 +507,32 @@ describe('a11y-reorder: end event', () => {
     expect(log).toEqual(['change eggs 1→0 eggs,milk,bread']);
   });
 
+  it('follows scrolls only while a drag is on: released or removed, it stops listening', () => {
+    for (const end of ['release', 'remove'] as const) {
+      // On the prototype: the element adds it through safe-dom's `doc`, which calls the built-in.
+      const added = vi.spyOn(EventTarget.prototype, 'addEventListener');
+      const removed = vi.spyOn(EventTarget.prototype, 'removeEventListener');
+      const scrollHandlers = (spy: typeof added) =>
+        spy.mock.calls.filter(([type], i) => type === 'scroll' && spy.mock.contexts[i] === document).map(([, handler]) => handler);
+      const el = mount();
+      layOut(el);
+      const h = handle(el, 'milk');
+      pointer(h, 'pointerdown', 20);
+      pointer(h, 'pointermove', 30);
+      const row = el.querySelector<HTMLElement>('[data-reorder-item="milk"]')!;
+      row.style.transform = 'none';
+      document.dispatchEvent(new Event('scroll')); // a scroll during the drag lays it out again
+      expect(row.style.transform).toBe('translateY(10px)');
+      if (end === 'release') pointer(h, 'pointerup', 30);
+      else el.remove();
+      expect(scrollHandlers(added)).toHaveLength(1);
+      expect(scrollHandlers(removed)).toEqual(scrollHandlers(added));
+      added.mockRestore();
+      removed.mockRestore();
+      el.remove();
+    }
+  });
+
   it('fires no end once the element is removed mid-drag', () => {
     const el = mount();
     layOut(el);

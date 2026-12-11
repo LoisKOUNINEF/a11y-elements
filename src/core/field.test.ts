@@ -76,6 +76,23 @@ describe('bindField — linking', () => {
     blur(control);
     expect(control.hasAttribute('aria-invalid')).toBe(false);
   });
+
+  it('destroy clears the custom error it set, so the control no longer blocks its form', () => {
+    const { control, binding } = setup('<input value="taken">', { validators: [(v) => (v === 'taken' ? 'Taken' : null)] });
+    expect(control.validationMessage).toBe('Taken');
+    binding.destroy();
+    expect(control.validity.valid).toBe(true);
+    expect(control.validity.customError).toBe(false);
+  });
+
+  it('destroy empties and hides the error part', () => {
+    const { binding, parts } = setup('<input required><p class="error"></p>');
+    binding.show();
+    expect(parts.error!.textContent).not.toBe('');
+    binding.destroy();
+    expect(parts.error!.textContent).toBe('');
+    expect(parts.error!.hidden).toBe(true);
+  });
 });
 
 describe('bindField — error timing', () => {

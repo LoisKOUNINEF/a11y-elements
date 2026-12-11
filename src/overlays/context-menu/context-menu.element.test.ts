@@ -92,3 +92,15 @@ describe('a11y-context-menu — trigger changes', () => {
     expect(document.querySelectorAll('.a11y-context-menu-wrapper')).toHaveLength(0);
   });
 });
+
+describe('a11y-context-menu — trigger replaced', () => {
+  it('opens from a trigger replaced by a new element with the same id', async () => {
+    const el = mount();
+    const next = document.createElement('div');
+    next.id = 'canvas';
+    trigger.replaceWith(next);
+    await Promise.resolve();
+    next.dispatchEvent(contextMenuAt(10, 10));
+    expect(el.open).toBe(true);
+  });
+});

@@ -1,5 +1,6 @@
 import { A11yMenuOverlayElement } from '../core/a11y-menu-overlay-element.js';
 import { doc } from '../../core/safe-dom.js';
+import { AnchorBinding } from '../core/anchor-binding.js';
 
 /**
  * A menu that opens at the mouse position on right-click (`contextmenu`) of
@@ -19,7 +20,12 @@ export class ContextMenuElement extends A11yMenuOverlayElement {
   }
 
   private _triggerEl: HTMLElement | null = null;
-  private _boundTriggerEl: HTMLElement | null = null;
+  /** The trigger this menu listens to, followed when it's replaced or added later (see `AnchorBinding`). */
+  private readonly _trigger = new AnchorBinding({
+    resolve: () => this.triggerElement,
+    bind: (trigger) => trigger.addEventListener('contextmenu', this._boundContextMenu),
+    unbind: (trigger) => trigger.removeEventListener('contextmenu', this._boundContextMenu),
+  });
   private _boundContextMenu = (e: MouseEvent): void => {
     e.preventDefault();
     this.setAnchorPoint(e.clientX, e.clientY);
@@ -39,27 +45,32 @@ export class ContextMenuElement extends A11yMenuOverlayElement {
 
   set triggerElement(el: HTMLElement | null) {
     this._triggerEl = el;
-    this._bindTrigger();
+    if (this._connected) this._trigger.sync();
   }
 
   protected override onConnect(): void {
-    this._bindTrigger();
-    // Trigger not parsed yet (menu authored before it, define script loaded synchronously).
-    if (!this._boundTriggerEl) this.afterParse(() => this._bindTrigger());
+    super.onConnect();
+    this._trigger.sync(); // now or once it's there
   }
 
   protected override onDisconnect(): void {
-    this._unbindTrigger();
+    super.onDisconnect();
+    this._trigger.release();
   }
 
   protected override onAttributeChanged(name: string): void {
     super.onAttributeChanged(name);
-    if (name === 'trigger') this._bindTrigger();
+    if (name === 'trigger') this._trigger.sync();
   }
 
   /** Anchored to a point, not an element: its trigger is what it was opened from. */
   protected override nestingTarget(): Node | null {
     return this.triggerElement ?? super.nestingTarget();
+  }
+
+  /** Opened at the pointer: the trigger's text direction decides where `-start` / `-end` are. */
+  protected override directionSource(): Element {
+    return this.triggerElement ?? this;
   }
 
   protected override createWrapper(): HTMLElement {
@@ -74,22 +85,7 @@ export class ContextMenuElement extends A11yMenuOverlayElement {
 
   /** Detaches from the trigger entirely (unlike `close()`, which just hides the current menu — it can still reopen on the next right-click). */
   dispose(): void {
-    this._unbindTrigger();
+    this._trigger.release();
     this.close();
-  }
-
-  private _bindTrigger(): void {
-    const trigger = this.triggerElement;
-    if (this._boundTriggerEl === trigger) return;
-    this._unbindTrigger();
-    if (!trigger) return;
-    trigger.addEventListener('contextmenu', this._boundContextMenu);
-    this._boundTriggerEl = trigger;
-  }
-
-  private _unbindTrigger(): void {
-    if (!this._boundTriggerEl) return;
-    this._boundTriggerEl.removeEventListener('contextmenu', this._boundContextMenu);
-    this._boundTriggerEl = null;
   }
 }

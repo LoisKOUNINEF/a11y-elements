@@ -33,6 +33,23 @@ const HASPOPUP: Record<string, string> = {
   'a11y-context-menu': 'menu',
 };
 
+/** Removes what a trigger or launcher got for the popup it opened. */
+function removePopupAria(el: HTMLElement): void {
+  el.removeAttribute('aria-controls');
+  el.removeAttribute('aria-haspopup');
+  el.removeAttribute('aria-expanded');
+}
+
+/** A × button: its `aria-label` comes from `onStringsChange()`. */
+function closeButton(className: string, onClick: () => void): HTMLButtonElement {
+  const btn = doc.createElement('button');
+  btn.type = 'button';
+  btn.className = className;
+  btn.textContent = '×';
+  btn.addEventListener('click', onClick);
+  return btn;
+}
+
 /** The parts of an overlay a trigger drives — typed structurally so this module doesn't import every overlay. */
 interface ControllableOverlay extends HTMLElement {
   open: boolean;
@@ -186,8 +203,7 @@ export class FloatingElement extends A11yElement {
 
   override disconnectedCallback(): void {
     if (this._internalMove) return;
-    this._cancelDismissWait?.();
-    this._cancelDismissWait = null;
+    this._stopDismissWait();
     this._collapseNow({ restoreFocus: false });
     this._unbindControls();
     this._stopScrollListener();
@@ -257,8 +273,7 @@ export class FloatingElement extends A11yElement {
 
   /** Shows the element again after `dismiss()` — identical to `element.hidden = false`. */
   show(): void {
-    this._cancelDismissWait?.();
-    this._cancelDismissWait = null;
+    this._stopDismissWait();
     this.classList.remove('a11y-is-dismissing');
     this.hidden = false;
   }
@@ -409,9 +424,7 @@ export class FloatingElement extends A11yElement {
     const trigger = this._trigger;
     if (trigger) {
       trigger.removeEventListener('click', this._onTriggerClick);
-      trigger.removeAttribute('aria-controls');
-      trigger.removeAttribute('aria-haspopup');
-      trigger.removeAttribute('aria-expanded');
+      removePopupAria(trigger);
     }
     if (this._anchoredTarget && this._target) this._target.anchorElement = null;
     this._anchoredTarget = false;
@@ -438,11 +451,7 @@ export class FloatingElement extends A11yElement {
     panel.setAttribute('role', 'dialog');
     panel.hidden = true;
 
-    const close = doc.createElement('button');
-    close.type = 'button';
-    close.className = 'a11y-floating-panel-close';
-    close.textContent = '×';
-    close.addEventListener('click', () => this.collapse());
+    const close = closeButton('a11y-floating-panel-close', () => this.collapse());
     panel.appendChild(close);
 
     for (const node of Array.from(this.childNodes)) {
@@ -468,16 +477,11 @@ export class FloatingElement extends A11yElement {
     const launcher = this._launcher;
     if (!panel || !launcher) return;
     this._collapseNow({ restoreFocus: false });
-    this._cancelPanelHide?.();
-    this._cancelPanelHide = null;
+    this._stopPanelHideWait();
 
     launcher.removeEventListener('click', this._onLauncherClick);
     if (this._generatedLauncher) launcher.remove();
-    else {
-      launcher.removeAttribute('aria-controls');
-      launcher.removeAttribute('aria-haspopup');
-      launcher.removeAttribute('aria-expanded');
-    }
+    else removePopupAria(launcher);
     this._panelClose?.remove();
     panel.replaceWith(...Array.from(panel.childNodes));
 
@@ -515,8 +519,7 @@ export class FloatingElement extends A11yElement {
     const panel = this._panel;
     if (!panel || this._isExpanded) return;
     this._isExpanded = true;
-    this._cancelPanelHide?.();
-    this._cancelPanelHide = null;
+    this._stopPanelHideWait();
 
     this.classList.remove('a11y-floating--scrolled-away');
     panel.hidden = false;
@@ -576,6 +579,12 @@ export class FloatingElement extends A11yElement {
     this.onClose?.('collapse');
   }
 
+  /** Stops waiting for the panel's hide transition: it won't be `hidden` at its end. */
+  private _stopPanelHideWait(): void {
+    this._cancelPanelHide?.();
+    this._cancelPanelHide = null;
+  }
+
   /** First focusable content in the panel (its × last resort), else the panel itself. */
   private _focusPanel(): void {
     const panel = this._panel!;
@@ -607,11 +616,7 @@ export class FloatingElement extends A11yElement {
   private _syncDismissButton(): void {
     const wanted = this.boolAttr('dismissible');
     if (wanted && !this._dismissButton) {
-      const btn = doc.createElement('button');
-      btn.type = 'button';
-      btn.className = 'a11y-floating-dismiss';
-      btn.textContent = '×';
-      btn.addEventListener('click', () => this.dismiss());
+      const btn = closeButton('a11y-floating-dismiss', () => this.dismiss());
       this.appendChild(btn);
       this._dismissButton = btn;
       this.onStringsChange();
@@ -619,6 +624,12 @@ export class FloatingElement extends A11yElement {
       this._dismissButton.remove();
       this._dismissButton = null;
     }
+  }
+
+  /** Stops waiting for the dismiss transition: the element won't be `hidden` at its end. */
+  private _stopDismissWait(): void {
+    this._cancelDismissWait?.();
+    this._cancelDismissWait = null;
   }
 
   /** Back to where focus was before it entered this element — or nowhere, rather than onto something hidden. */

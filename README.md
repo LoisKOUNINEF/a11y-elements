@@ -1435,6 +1435,7 @@ They also share:
 * `non-dismissible`, `dialog-label` (and `fullscreen` / `edge`) also apply when changed while it's open.
 * On open, focus moves to `initial-focus` if set, else to a descendant with `autofocus`, else to the first focusable element. That's the × close button when it's dismissible.
 * That focus is given once the dialog is shown, after its open transition. Until then focus is on the dialog itself: VoiceOver misses a focus given while the dialog is just inserted, and then reads nothing in it. If the user moves focus meanwhile, it's left there.
+* On close, focus goes back to the element that had it before opening. If that element left the page meanwhile (say the dialog deleted the list item whose button opened it), focus goes to `fallback-focus` instead, else it's lost to `<body>`.
 * The dialog is named after its first heading (`aria-labelledby`), or `dialog-label`.
 
 | Name | Kind | Default | Description |
@@ -1443,6 +1444,7 @@ They also share:
 | `dialog-label` | attribute | — | Accessible name (`aria-label`) when there's no heading. |
 | `close-label` | attribute | `Close dialog` | Accessible name of the × close button. See [Translating built-in strings](#translating-built-in-strings). |
 | `initial-focus` | attribute | — | The element to focus on open: an `id`, else a selector, looked up inside the dialog. Ignored if it's missing or can't take focus. |
+| `fallback-focus` | attribute | — | The element to focus on close when the one that opened the dialog is gone: an `id`, else a selector, looked up in the document. Give it `tabindex="-1"` if it isn't focusable (a heading, say). |
 | `dismissible` | property (read-only) | `true` | Inverse of `non-dismissible`. |
 | `onClose` | callback | — | Called once the close transition has finished, with the close [`reason`](#common-to-all-overlays). |
 
@@ -1566,7 +1568,7 @@ A panel that slides in from a screen edge. Behaves like `<a11y-modal>` (see [Dia
 | --- | --- | --- | --- |
 | `edge` | attribute / property (read-only) | `right` | `left`, `right`, `top` or `bottom`. Read when the drawer opens. |
 
-Also takes the shared [dialog](#dialogs) options: `non-dismissible`, `dialog-label`, `close-label`, `initial-focus`, `dismissible` and `onClose`. See [Common to all overlays](#common-to-all-overlays) for `open`, `show()` / `close()`, the open/close events and `dismissAllOverlays()`.
+Also takes the shared [dialog](#dialogs) options: `non-dismissible`, `dialog-label`, `close-label`, `initial-focus`, `fallback-focus`, `dismissible` and `onClose`. See [Common to all overlays](#common-to-all-overlays) for `open`, `show()` / `close()`, the open/close events and `dismissAllOverlays()`.
 
 <details>
 <summary>CSS variables</summary>
@@ -1763,7 +1765,7 @@ document.getElementById('open-settings').addEventListener('click', () => {
 
 **Size:** the dialog is as tall as its content and up to `32rem` wide, inside the backdrop's padding (`--a11y-modal-overlay-padding`). Longer content scrolls inside it. Change the size with `--a11y-modal-width`, `--a11y-modal-height`, `--a11y-modal-max-width` and `--a11y-modal-max-height`. Set `--a11y-modal-width` and `--a11y-modal-height` to `100%` to fill the padded area, as before 0.5.0. `<a11y-emergency-dialog>` is sized the same way.
 
-Also takes the shared [dialog](#dialogs) options: `non-dismissible`, `dialog-label`, `close-label`, `initial-focus`, `dismissible` and `onClose`. See [Common to all overlays](#common-to-all-overlays) for `open`, `show()` / `close()`, the open/close events and `dismissAllOverlays()`.
+Also takes the shared [dialog](#dialogs) options: `non-dismissible`, `dialog-label`, `close-label`, `initial-focus`, `fallback-focus`, `dismissible` and `onClose`. See [Common to all overlays](#common-to-all-overlays) for `open`, `show()` / `close()`, the open/close events and `dismissAllOverlays()`.
 
 `.a11y-modal-buttons` is an optional footer-row class for your own buttons. It lays them out in a row, and gives plain `<button>`s a default look (padding, font size, hover colors). Those styles have zero specificity (`:where()`), so any class on your buttons overrides them. They also sit in the `a11y-elements` cascade layer, so any CSS of yours that isn't in a layer wins. If your own styles are layered (Tailwind's `@layer utilities`, for example), declare the order first so yours win: `@layer a11y-elements, base, components, utilities;`. With `danger: true`, `confirmDialog()`'s confirm button uses `--a11y-color-danger` for its text and hover background.
 
@@ -1786,6 +1788,8 @@ if (await confirmDialog({ title: 'Delete all notes?', message: 'This can’t be 
 | `confirmLabel` | `OK` | Confirm button text, else `setStrings({ confirm })`. |
 | `cancelLabel` | `Cancel` | Cancel button text, else `setStrings({ cancel })`. |
 | `danger` | `false` | Adds `a11y-confirm__confirm--danger` to the confirm button. |
+
+The promise resolves once the dialog has closed and focus has gone back to where it was. If you then remove the element that has focus (the deleted item's button, in the example's case), move focus yourself, to a sensible place such as the next item or the list's heading. Otherwise keyboard and screen reader users are left on `<body>`.
 
 The modal has the class `a11y-confirm`. Its parts are `.a11y-confirm__title`, `.a11y-confirm__message`, and `.a11y-confirm__cancel` and `.a11y-confirm__confirm` in a `.a11y-modal-buttons` footer. Style them with your own CSS.
 

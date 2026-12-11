@@ -102,6 +102,16 @@ describe('removeOverlaysWithin', () => {
     expect(document.getElementById('t')).toBeNull();
   });
 
+  it("also removes overlays authored in a shadow root inside the host (a web component's)", () => {
+    const h = host();
+    const component = h.appendChild(document.createElement('div'));
+    const shadow = component.attachShadow({ mode: 'open' });
+    shadow.innerHTML = '<div><a11y-modal id="in-shadow"><h2>M</h2></a11y-modal></div>';
+    expect(document.getElementById('in-shadow')).not.toBeNull(); // portaled out to <body>
+    expect(removeOverlaysWithin(h)).toBe(1);
+    expect(document.getElementById('in-shadow')).toBeNull();
+  });
+
   it('works after the host has left the document', () => {
     const h = host();
     h.innerHTML = '<a11y-modal id="m"><h2>M</h2></a11y-modal>';

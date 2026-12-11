@@ -139,18 +139,23 @@ const strings: A11yStrings = (store[STRINGS_KEY] ??= { ...DEFAULT_STRINGS });
 // A store created by an older bundle on the same page predates newer keys.
 for (const [key, value] of Object.entries(DEFAULT_STRINGS) as [keyof A11yStrings, string][]) strings[key] ??= value;
 
+/** Tells mounted elements to relabel themselves; nothing to tell without a DOM (server-side configuration). */
+function notifyChange(): void {
+  if (typeof document !== 'undefined') doc.dispatchEvent(new Event(STRINGS_CHANGE_EVENT));
+}
+
 /** Overrides some or all built-in strings, page-wide. Elements already on the page update right away. */
 export function setStrings(partial: Partial<A11yStrings>): void {
   for (const [key, value] of Object.entries(partial) as [keyof A11yStrings, string | undefined][]) {
     if (Object.hasOwn(DEFAULT_STRINGS, key) && typeof value === 'string') strings[key] = value;
   }
-  doc.dispatchEvent(new Event(STRINGS_CHANGE_EVENT));
+  notifyChange();
 }
 
 /** Restores every built-in string to its English default. */
 export function resetStrings(): void {
   Object.assign(strings, DEFAULT_STRINGS);
-  doc.dispatchEvent(new Event(STRINGS_CHANGE_EVENT));
+  notifyChange();
 }
 
 export function getString(key: keyof A11yStrings): string {

@@ -157,6 +157,17 @@ describe('a11y-input', () => {
     expect(el.validity.valid).toBe(false);
   });
 
+  it('a removed control takes its validity and states with it: the host no longer blocks the form', async () => {
+    const { el, input } = mount();
+    el.reportValidity();
+    const internals = (el as any).internals;
+    expect(internals.validity.valid).toBe(false);
+    input.remove();
+    await flush();
+    expect(internals.validity.valid).toBe(true);
+    expect(states(el)).toEqual([]);
+  });
+
   it('re-links parts added later', async () => {
     const { el, input } = mount('<input>');
     const hint = document.createElement('a11y-hint');

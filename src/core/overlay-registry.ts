@@ -184,6 +184,14 @@ export function forgetPortalOrigin(overlay: Element): void {
   state.portalOrigins.delete(overlay);
 }
 
+/** Whether `node` is `root` or inside it, also through shadow roots (which `contains()` doesn't cross). */
+function containsAcrossShadows(root: Node, node: Node): boolean {
+  for (let n: Node | null = node; n; n = prop(n, 'parentNode') ?? (n as ShadowRoot).host ?? null) {
+    if (n === root) return true;
+  }
+  return false;
+}
+
 /**
  * Overlays move themselves to `<body>`, so removing the subtree they were
  * authored in (a component unmount, an SPA navigation) leaves them behind.
@@ -200,7 +208,7 @@ export function removeOverlaysWithin(host: Node): number {
   while (found) {
     found = false;
     for (const [overlay, origin] of Array.from(state.portalOrigins)) {
-      if (!roots.some((root) => root.contains(origin))) continue;
+      if (!roots.some((root) => containsAcrossShadows(root, origin))) continue;
       overlay.remove(); // its disconnectedCallback tears it down and forgets it
       state.portalOrigins.delete(overlay);
       roots.push(overlay);
@@ -377,7 +385,7 @@ function emitOverlayEvent(type: string, name: string, extra: OverlayEventExtra):
   const detail: OverlayOpenCloseDetail = { name };
   if (element) detail.element = element;
   if (reason) detail.reason = reason;
-  const target = element?.isConnected ? element : document;
+  const target: EventTarget = element?.isConnected ? element : doc;
   return target.dispatchEvent(new CustomEvent<OverlayOpenCloseDetail>(type, { bubbles: true, detail }));
 }
 

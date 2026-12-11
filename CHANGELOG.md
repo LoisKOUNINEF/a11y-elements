@@ -4,7 +4,23 @@
 
 ### Fixes
 
+- `<a11y-input>`, `<a11y-textarea>` and `<a11y-file-input>`: removing the input no longer blocks the form for good. The host used to keep the input's last validity and stayed `:invalid`.
+
+- `bindField()`'s `destroy()`, which also runs when an input is moved out of its field element, clears the custom error its `validators` set and empties the error part. The input used to keep the last message, and block its form, even after edits.
+
+- Focus returns to a clicked trigger the browser didn't focus (Safari) only right after the click. A dialog opened later, by a timer or a slow request, used to send focus back to a button clicked long before when it closed, scrolling the page back to it. The click is forgotten once focus moves elsewhere, or after 5 seconds.
+
+- `removeOverlaysWithin(host)` also removes overlays authored inside a shadow root under `host`. They were left behind.
+
+- Overlays wait for their whole closing or opening transition when it lists fewer durations or delays than properties (CSS repeats them). The fallback timer could end the wait early.
+
+- `setStrings()` and `resetStrings()` work without a DOM. They used to throw.
+
+- The focus trap's `inertTarget` option leaves the target `inert` on deactivation when it already was before activation.
+
 - `<a11y-tree>`: `selection="multiple"`: Ctrl/Cmd+A, when every visible item is already selected, unselects every key (items in closed groups too), fires `a11y-tree-change` and announces "0 selected". It used to do nothing.
+
+- A click on the backdrop of a dialog that stays open (`<a11y-emergency-dialog>`, `<a11y-modal>` / `<a11y-drawer>` with `non-dismissible`) focuses the dialog, as a native modal `<dialog>` does. Focus used to fall to `<body>`, where screen readers could lose their place in the dialog.
 
 - Popover, dropdown, tooltip and context menu sit exactly `offset` away from their anchor and from the viewport edge. Their size was measured during the opening animation, at 97% scale, so they ended up a few pixels off. The position now uses the untransformed size.
 

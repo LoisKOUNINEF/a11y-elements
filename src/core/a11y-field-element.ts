@@ -72,6 +72,8 @@ export abstract class A11yFieldElement<V = string> extends A11yWrapperElement im
   protected internals: ElementInternals = this.attachInternals();
   private _binding: FieldBinding | null = null;
   private _validators: FieldValidator[] = [];
+  /** The messages last handed to the binding, so a sync that changed none doesn't validate twice. */
+  private _messagesKey = '';
 
   /** Selects the wrapped native control among this element's descendants. */
   protected abstract readonly controlSelector: string;
@@ -153,6 +155,8 @@ export abstract class A11yFieldElement<V = string> extends A11yWrapperElement im
 
   formResetCallback(): void {
     // Runs before the native control's own value reset (the host comes first in tree order).
+    // `bindField()` also resets on its control's form `reset` event, for use without this element:
+    // the two resets are idempotent, so running both is harmless.
     setTimeout(() => this._binding?.reset());
   }
 
@@ -228,19 +232,27 @@ export abstract class A11yFieldElement<V = string> extends A11yWrapperElement im
       this._binding.destroy();
       this._binding = null;
     }
-    if (!control) return;
+    if (!control) {
+      // Nothing left to mirror: a host still flagged invalid would block its form for good.
+      this._clearMirror();
+      return;
+    }
 
     const parts = this._fieldParts(control);
+    const messages = this._messages();
+    const messagesKey = JSON.stringify(messages);
     if (this._binding) {
-      this._binding.setOptions({ messages: this._messages() });
+      // `setOptions()` re-validates too: only when a message attribute changed.
+      if (messagesKey !== this._messagesKey) this._binding.setOptions({ messages });
       this._binding.sync(parts);
     } else {
       this._binding = bindField(parts, {
         validators: this._validators,
-        messages: this._messages(),
+        messages,
         onStateChange: (state) => this._mirror(control, state),
       });
     }
+    this._messagesKey = messagesKey;
 
     this.wireOnce(control, () => {
       this.listen(control, 'change', () => this.onChange?.(this.readValue(control)));
@@ -252,6 +264,18 @@ export abstract class A11yFieldElement<V = string> extends A11yWrapperElement im
         if (this._part('a11y-error')) event.preventDefault();
       }),
     );
+  }
+
+  private _clearMirror(): void {
+    const { internals } = this;
+    if (typeof internals.setValidity === 'function') internals.setValidity({});
+    for (const name of STATES) {
+      try {
+        internals.states?.delete(name);
+      } catch {
+        // Older Chromium only accepted `--dashed` state names.
+      }
+    }
   }
 
   private _mirror(control: FieldControl, state: FieldState): void {

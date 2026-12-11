@@ -68,6 +68,17 @@ test.describe('drawer', () => {
     expect(await isOpen(page, 'd')).toBe(true);
   });
 
+  test('non-dismissible: a click on the backdrop keeps it open and focuses it', async ({ page }) => {
+    await setUp(page, DRAWER.replace('edge="left"', 'edge="left" non-dismissible'));
+    await openFrom(page, 'd');
+    await expect(page.getByLabel('Min price')).toBeFocused(); // no close button
+    const { width, height } = page.viewportSize()!;
+    await page.mouse.click(width - 10, height / 2);
+    await page.waitForTimeout(300);
+    expect(await isOpen(page, 'd')).toBe(true);
+    await expect(page.getByRole('dialog')).toBeFocused();
+  });
+
   test('a click on the backdrop closes it', async ({ page }) => {
     await setUp(page, DRAWER);
     await openFrom(page, 'd');
@@ -96,14 +107,31 @@ test.describe('emergency dialog', () => {
     expect(await isOpen(page, 'e')).toBe(true);
     await expect(page.getByLabel('Code')).toBeFocused();
 
-    await page.mouse.click(5, 5); // the backdrop: focus falls to <body>, but the dialog stays
+    await page.mouse.click(5, 5); // the backdrop: focus goes to the dialog, as on a native <dialog>, not <body>
     await page.waitForTimeout(300);
     expect(await isOpen(page, 'e')).toBe(true);
-    await page.keyboard.press('Tab'); // the trap brings focus back in
-    expect(await focusInDialog(page)).toBe(true);
+    await expect(page.getByRole('alertdialog').or(page.getByRole('dialog'))).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(page.getByLabel('Code')).toBeFocused();
 
     await page.evaluate(() => (document.getElementById('e') as HTMLElement & { close(): void }).close());
     await expect.poll(() => isOpen(page, 'e')).toBe(false);
     await expect(page.getByLabel('Opener')).toBeFocused();
   });
+});
+
+test('fallback-focus takes focus on close when the dialog removed its opener', async ({ page }) => {
+  await setUp(
+    page,
+    `<h2 id="items" tabindex="-1">Items</h2>
+     <ul><li><input aria-label="Opener"></li></ul>
+     <a11y-modal id="m" fallback-focus="items"><h2>Delete this item?</h2><input aria-label="Reason"></a11y-modal>`,
+  );
+  await openFrom(page, 'm');
+  await expect(page.getByRole('button', { name: 'Close dialog' })).toBeFocused();
+  await page.evaluate(() => {
+    document.querySelector('li')!.remove(); // the item, opener included, is deleted from the dialog
+    (document.getElementById('m') as HTMLElement & { close(): void }).close();
+  });
+  await expect(page.locator('#items')).toBeFocused();
 });

@@ -181,3 +181,15 @@ test.describe('form fields in a fieldset that gets disabled, then enabled again'
     await expect(page.locator('.a11y-file-input__name')).toHaveCount(0);
   });
 });
+
+test('removing the input from its a11y-input no longer blocks the form', async ({ page }) => {
+  await setUp(
+    page,
+    `<form><a11y-input value-missing-message="Enter your name"><a11y-label>Name</a11y-label><input name="name" required><a11y-error></a11y-error></a11y-input>
+      <button type="submit">Send</button></form>`,
+  );
+  await page.getByRole('button', { name: 'Send' }).click(); // shows the error
+  await expect(page.locator('a11y-error')).toHaveText('Enter your name');
+  await page.getByLabel('Name').evaluate((input) => input.remove()); // e.g. a framework hiding a field that no longer applies
+  await expect.poll(() => page.evaluate(() => document.querySelector('form')!.checkValidity())).toBe(true);
+});

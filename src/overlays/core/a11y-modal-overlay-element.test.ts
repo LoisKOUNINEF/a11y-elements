@@ -123,6 +123,52 @@ describe('A11yModalOverlayElement', () => {
     expect(el.open).toBe(true);
   });
 
+  it('a press on the backdrop of a dialog that stays open focuses the dialog, not <body>', async () => {
+    const el = mount('<h2>Title</h2><input aria-label="Code">');
+    el.setAttribute('non-dismissible', '');
+    el.open = true;
+    await shown();
+    const backdrop = document.querySelector<HTMLElement>('.a11y-modal-overlay')!;
+    const wrapper = document.querySelector<HTMLElement>('.a11y-modal-wrapper')!;
+
+    const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    backdrop.dispatchEvent(press);
+    expect(press.defaultPrevented).toBe(true); // the browser doesn't move focus to <body>
+    expect(document.activeElement).toBe(wrapper); // as a native <dialog> does
+    expect(wrapper.getAttribute('tabindex')).toBe('-1');
+    expect(el.open).toBe(true);
+
+    // A press on the content is left alone.
+    const input = el.querySelector('input')!;
+    input.focus();
+    const inside = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    input.dispatchEvent(inside);
+    expect(inside.defaultPrevented).toBe(false);
+    expect(document.activeElement).toBe(input);
+  });
+
+  it('leaves a backdrop press alone when the dialog is dismissible: the click closes it', () => {
+    const el = mount();
+    el.open = true;
+    const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    document.querySelector<HTMLElement>('.a11y-modal-overlay')!.dispatchEvent(press);
+    expect(press.defaultPrevented).toBe(false);
+  });
+
+  it('fallback-focus takes focus on close when the opener has been removed meanwhile', async () => {
+    document.body.insertAdjacentHTML('beforeend', '<ul><li><button id="opener">Delete A</button></li></ul><h2 id="list-title" tabindex="-1">Items</h2>');
+    const opener = document.getElementById('opener')!;
+    opener.focus();
+    const el = mount('<h2>Delete?</h2><button>Yes</button>');
+    el.setAttribute('fallback-focus', 'list-title');
+    el.open = true;
+    await shown();
+    opener.closest('li')!.remove();
+    el.open = false;
+    await shown(); // a frame: the close finishes
+    expect(document.activeElement).toBe(document.getElementById('list-title'));
+  });
+
   it('activates a focus trap on open (first focusable content element receives focus once shown)', async () => {
     const el = mount('<h2>Title</h2><button>OK</button>');
     el.open = true;

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FocusTrapHelper, focusReturnTarget } from './focus-trap.js';
+import { FocusTrapHelper, focusReturnTarget, PRESS_MEMORY_MS } from './focus-trap.js';
 
 let container: HTMLElement;
 let outside: HTMLButtonElement;
@@ -230,6 +230,17 @@ describe('FocusTrapHelper', () => {
     expect(shell.inert).toBe(false);
   });
 
+  it("leaves an inertTarget inert on deactivate when it already was before", () => {
+    const shell = document.createElement('div');
+    shell.inert = true; // the app's own
+    document.body.appendChild(shell);
+    const trap = new FocusTrapHelper({ container, options: { inertTarget: shell } });
+    trap.activate();
+    trap.deactivate();
+    expect(shell.inert).toBe(true);
+    shell.remove();
+  });
+
   it('updateFocusableElements re-queries so newly-added children participate in wrapping', () => {
     const trap = new FocusTrapHelper({ container });
     trap.activate();
@@ -405,6 +416,32 @@ describe('FocusTrapHelper — open shadow roots', () => {
   });
 });
 
+describe('FocusTrapHelper — fallbackFocus', () => {
+  it('focuses the fallback when the element to return to has left the document', () => {
+    const fallback = document.createElement('h2');
+    fallback.tabIndex = -1;
+    document.body.appendChild(fallback);
+    outside.focus();
+    const trap = new FocusTrapHelper({ container, options: { fallbackFocus: () => fallback } });
+    trap.activate();
+    outside.remove();
+    trap.deactivate();
+    expect(document.activeElement).toBe(fallback);
+    fallback.remove();
+  });
+
+  it('ignores the fallback while the element to return to is still there', () => {
+    const fallback = document.createElement('button');
+    document.body.appendChild(fallback);
+    outside.focus();
+    const trap = new FocusTrapHelper({ container, options: { fallbackFocus: () => fallback } });
+    trap.activate();
+    trap.deactivate();
+    expect(document.activeElement).toBe(outside);
+    fallback.remove();
+  });
+});
+
 describe('focusReturnTarget — triggers the browser did not focus (Safari)', () => {
   const press = (el: Element): void => void el.dispatchEvent(new Event('pointerdown', { bubbles: true }));
 
@@ -421,6 +458,31 @@ describe('focusReturnTarget — triggers the browser did not focus (Safari)', ()
     press(icon); // a click on an icon inside the button, which Safari leaves unfocused
     expect(document.activeElement).toBe(document.body);
     expect(focusReturnTarget()).toBe(outside);
+  });
+
+  it('forgets the press once focus moved anywhere since: that focus is the newer context', () => {
+    const other = document.createElement('input');
+    document.body.appendChild(other);
+    (document.activeElement as HTMLElement | null)?.blur();
+    press(outside);
+    other.focus();
+    other.blur(); // back on <body>, as after a click on empty page space
+    expect(focusReturnTarget()).toBe(document.body);
+    other.remove();
+  });
+
+  it('forgets a press older than a few seconds, e.g. before a dialog a timer opened', () => {
+    vi.useFakeTimers();
+    try {
+      (document.activeElement as HTMLElement | null)?.blur();
+      press(outside);
+      vi.advanceTimersByTime(PRESS_MEMORY_MS - 1);
+      expect(focusReturnTarget()).toBe(outside);
+      vi.advanceTimersByTime(2);
+      expect(focusReturnTarget()).toBe(document.body);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('ignores a pressed element that has since been removed', () => {

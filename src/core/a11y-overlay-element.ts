@@ -57,6 +57,9 @@ export abstract class A11yOverlayElement extends A11yElement {
    * `this` detached instead of moving it back to `document.body`.
    */
   protected _detaching = false;
+  /** Called once it's hidden (after any close transition), with why it closed: see `close()`. */
+  declare onClose?: (reason: OverlayCloseReason) => void;
+
   /** Why the current close happened, reported by `_onHidden()` — see `close()`. */
   protected _closeReason: OverlayCloseReason = 'api';
 
@@ -175,13 +178,14 @@ export abstract class A11yOverlayElement extends A11yElement {
     emitOverlayOpen(name, { element: this });
   }
 
-  /** Subclasses calling `onClose` read the reason here, before `super._onHidden()` resets it. */
+  /** Marks it hidden, then reports why: the `a11y-overlay-close` event, then `onClose`. */
   protected _onHidden(name: string = this.tagName.toLowerCase()): void {
     const reason = this._closeReason;
     this._closeReason = 'api';
     this._isShowing = false;
     unregisterOpenOverlay(this);
     emitOverlayClose(name, { element: this, reason });
+    this.onClose?.(reason);
   }
 
   /**

@@ -29,6 +29,16 @@ afterEach(() => {
 });
 
 describe('A11yOverlayElement', () => {
+  it('calls onClose with the reason once hidden, after the a11y-overlay-close event', () => {
+    const overlay = document.body.appendChild(document.createElement('test-a11y-overlay')) as TestOverlay;
+    const calls: string[] = [];
+    document.addEventListener(OVERLAY_CLOSE_EVENT, () => calls.push('event'), { once: true });
+    overlay.onClose = (reason) => calls.push(`onClose ${reason}`);
+    overlay.open = true;
+    overlay.close('escape');
+    expect(calls).toEqual(['event', 'onClose escape']);
+  });
+
   it('portals itself to be a direct child of document.body on connect', () => {
     const host = document.createElement('div');
     document.body.appendChild(host);

@@ -108,4 +108,31 @@ test.describe('snackbar', () => {
     await notify(page, 'Saved', { duration: 60_000, position: 'bottom-left' });
     await expect(page.locator('[data-position="bottom-left"] .a11y-snackbar')).toHaveCount(1);
   });
+
+  test('closing the focused toast with Enter moves focus to the next one, then back where it was', async ({ page }) => {
+    await setUp(page, REGION);
+    await notify(page, 'First', { duration: 60_000 });
+    await notify(page, 'Second', { duration: 60_000 });
+    const elsewhere = page.getByRole('textbox', { name: 'Elsewhere' });
+    const closes = page.getByRole('button', { name: 'Dismiss' });
+    await elsewhere.focus();
+    await closes.first().focus(); // WebKit's Tab skips buttons: focus() from the input instead
+    await page.keyboard.press('Enter');
+    await expect(closes).toHaveCount(1);
+    await expect(closes.first()).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(closes).toHaveCount(0);
+    await expect(elsewhere).toBeFocused();
+  });
+
+  test('a notification banner gives focus back the same way', async ({ page }) => {
+    await setUp(page, '<a11y-notification-banner id="b"></a11y-notification-banner><input id="elsewhere" aria-label="Elsewhere">');
+    await page.evaluate(() => (document.getElementById('b') as HTMLElement & { show(m: string, o?: object): void }).show('Update ready', { actionText: 'Later' }));
+    const elsewhere = page.getByRole('textbox', { name: 'Elsewhere' });
+    await elsewhere.focus();
+    await page.getByRole('button', { name: 'Later' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByText('Update ready')).toHaveCount(0);
+    await expect(elsewhere).toBeFocused();
+  });
 });

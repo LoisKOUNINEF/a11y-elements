@@ -171,3 +171,19 @@ describe('a11y-dropdown — clicking the trigger of an open menu', () => {
   });
 });
 
+describe('a11y-dropdown — trigger replaced', () => {
+  it('moves its ARIA and click handling to a trigger replaced by a new element with the same id', async () => {
+    const el = mount();
+    const next = document.createElement('button');
+    next.id = 'trigger';
+    anchor.replaceWith(next);
+    await Promise.resolve();
+    expect(next.getAttribute('aria-haspopup')).toBe('menu');
+    expect(next.getAttribute('aria-controls')).toBe(el.id);
+    expect(next.getAttribute('aria-expanded')).toBe('false');
+    expect(anchor.hasAttribute('aria-haspopup')).toBe(false);
+    next.click();
+    expect(el.open).toBe(true);
+    expect(next.getAttribute('aria-expanded')).toBe('true');
+  });
+});

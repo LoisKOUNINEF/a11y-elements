@@ -132,3 +132,29 @@ test.describe('a11y-popover behavior', () => {
     await expect(page.locator(WRAPPER)).toHaveCount(0);
   });
 });
+
+test.describe('a11y-popover placement in right-to-left text', () => {
+  const PAGE = (placement: string) =>
+    `<div dir="rtl"><button id="a" style="position:fixed;top:50px;left:300px;width:200px">مثال</button></div>` +
+    `<a11y-popover id="pop" anchor="a" placement="${placement}"><p>Details</p></a11y-popover>`;
+
+  test('-start lines up the right edges', async ({ page }) => {
+    await setUp(page, PAGE('bottom-start'));
+    await openSettled(page);
+    const [anchor, pop] = [await rect(page, '#a'), await rect(page, WRAPPER)];
+    expect(Math.abs(pop.right - anchor.right)).toBeLessThan(1);
+  });
+
+  test('-end lines up the left edges', async ({ page }) => {
+    await setUp(page, PAGE('bottom-end'));
+    await openSettled(page);
+    const [anchor, pop] = [await rect(page, '#a'), await rect(page, WRAPPER)];
+    expect(Math.abs(pop.left - anchor.left)).toBeLessThan(1);
+  });
+
+  test('an unknown placement opens below', async ({ page }) => {
+    await setUp(page, PAGE('bottm'));
+    await openSettled(page);
+    await expect(page.locator(WRAPPER)).toHaveAttribute('data-placement', 'bottom');
+  });
+});

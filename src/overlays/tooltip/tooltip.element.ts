@@ -38,7 +38,6 @@ export class TooltipElement extends A11yAnchoredOverlayElement {
 
   private _showTimer: ReturnType<typeof setTimeout> | null = null;
   private _hideTimer: ReturnType<typeof setTimeout> | null = null;
-  private _boundAnchorEl: HTMLElement | null = null;
   private _longPressTimer: ReturnType<typeof setTimeout> | null = null;
   private _longPressStart: { x: number; y: number } | null = null;
   /** Set by a mouse press on the anchor: hover doesn't reopen the tooltip until the pointer leaves. */
@@ -53,7 +52,7 @@ export class TooltipElement extends A11yAnchoredOverlayElement {
     this._scheduleHide();
   };
   private _onFocus = (): void => {
-    if (this._boundAnchorEl && isKeyboardFocus(this._boundAnchorEl)) this._scheduleShow();
+    if (this.boundAnchor && isKeyboardFocus(this.boundAnchor)) this._scheduleShow();
   };
   private _onBlur = (): void => this._scheduleHide();
   private _onPointerDown = (e: Event): void => {
@@ -111,19 +110,12 @@ export class TooltipElement extends A11yAnchoredOverlayElement {
   protected override onConnect(): void {
     if (!this.id) this.id = nextId('a11y-tooltip');
     trackInputModality();
-    this._bindAnchorListeners();
-    // Anchor not parsed yet (tooltip authored before it, define script loaded synchronously).
-    if (!this._boundAnchorEl) this.afterParse(() => this._bindAnchorListeners());
+    super.onConnect(); // binds the anchor, now or once it's there
   }
 
   protected override onDisconnect(): void {
-    this._unbindAnchorListeners();
+    super.onDisconnect();
     this._clearTimers();
-  }
-
-  protected override onAnchorChanged(): void {
-    super.onAnchorChanged();
-    if (this._connected) this._bindAnchorListeners();
   }
 
   protected override _show(): void {
@@ -147,28 +139,22 @@ export class TooltipElement extends A11yAnchoredOverlayElement {
 
   /** Detaches from the anchor entirely (unlike `close()`, which just hides the current tooltip — it can still reopen on the next hover). */
   dispose(): void {
-    this._unbindAnchorListeners();
+    this.releaseAnchor();
     this._clearTimers();
     this.close();
   }
 
-  private _bindAnchorListeners(): void {
-    const anchor = this.anchorElement;
-    if (anchor === this._boundAnchorEl) return;
-    this._unbindAnchorListeners();
-    if (!anchor) return;
+  protected override bindAnchor(anchor: HTMLElement): void {
+    super.bindAnchor(anchor);
     for (const [type, listener] of this._anchorListeners()) anchor.addEventListener(type, listener);
     this._setDescribedBy(anchor, true);
-    this._boundAnchorEl = anchor;
   }
 
-  private _unbindAnchorListeners(): void {
-    const anchor = this._boundAnchorEl;
-    if (!anchor) return;
+  protected override unbindAnchor(anchor: HTMLElement): void {
+    super.unbindAnchor(anchor);
     for (const [type, listener] of this._anchorListeners()) anchor.removeEventListener(type, listener);
     this._suppressed = false;
     this._setDescribedBy(anchor, false);
-    this._boundAnchorEl = null;
   }
 
   private _anchorListeners(): Array<[string, (e: Event) => void]> {

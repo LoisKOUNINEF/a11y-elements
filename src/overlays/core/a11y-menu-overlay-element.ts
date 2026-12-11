@@ -31,6 +31,16 @@ export abstract class A11yMenuOverlayElement extends A11yAnchoredOverlayElement 
   private _boundMenuKeyDown: ((e: KeyboardEvent) => void) | null = null;
   private _boundFocusOut: ((e: FocusEvent) => void) | null = null;
   private _boundClick: ((e: MouseEvent) => void) | null = null;
+  /**
+   * Capture phase on the menu: stops a click on an `aria-disabled` item before any listener of the
+   * item (or its content) runs, and its default (a link's navigation). The keyboard already skips it.
+   */
+  private readonly _blockDisabledClick = (e: MouseEvent): void => {
+    const item = (e.target as Element).closest?.<HTMLElement>('[role="menuitem"]');
+    if (item?.getAttribute('aria-disabled') !== 'true') return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  };
   private _returnFocusTo: HTMLElement | null = null;
 
   /** Menus always use roving tabindex, never a focus trap. */
@@ -177,12 +187,14 @@ export abstract class A11yMenuOverlayElement extends A11yAnchoredOverlayElement 
     wrapper.addEventListener('keydown', this._boundMenuKeyDown);
     wrapper.addEventListener('focusout', this._boundFocusOut);
     wrapper.addEventListener('click', this._boundClick);
+    wrapper.addEventListener('click', this._blockDisabledClick, true);
   }
 
   private _unbindMenuKeyboardHandling(): void {
     if (this._wrapper && this._boundMenuKeyDown) this._wrapper.removeEventListener('keydown', this._boundMenuKeyDown);
     if (this._wrapper && this._boundFocusOut) this._wrapper.removeEventListener('focusout', this._boundFocusOut);
     if (this._wrapper && this._boundClick) this._wrapper.removeEventListener('click', this._boundClick);
+    this._wrapper?.removeEventListener('click', this._blockDisabledClick, true);
     this._boundMenuKeyDown = null;
     this._boundFocusOut = null;
     this._boundClick = null;

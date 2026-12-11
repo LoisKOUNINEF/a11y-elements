@@ -111,6 +111,15 @@ const CONTEXT_MENU = `<div id="canvas" tabindex="0" style="position:fixed;inset:
     <div role="menuitem">Paste</div>
   </a11y-context-menu>`;
 
+test('a mouse click on an aria-disabled dropdown item runs nothing and keeps the menu open', async ({ page }) => {
+  await setUp(page, DROPDOWN);
+  await page.getByRole('button', { name: 'Actions' }).click();
+  // force: Playwright waits for an aria-disabled element to be enabled; a user's click lands anyway.
+  await item(page, 'Archive').click({ force: true });
+  expect(await clicked(page)).toEqual([]);
+  await expect(item(page, 'Edit')).toBeVisible();
+});
+
 test.describe('context menu', () => {
   test('a right-click opens it at the pointer instead of the native menu, on its first item', async ({ page }) => {
     await setUp(page, CONTEXT_MENU);
@@ -164,5 +173,40 @@ test.describe('context menu', () => {
     expect(box.y).toBeGreaterThan(300);
     expect(box.x).toBeLessThanOrEqual(500);
     expect(box.x + box.width).toBeGreaterThanOrEqual(500);
+  });
+});
+
+test.describe('triggers re-rendered by a framework', () => {
+  /** Replaces the element with this id by a fresh copy, as a keyed re-render does. */
+  const rerender = (page: Page, id: string) =>
+    page.evaluate((target) => {
+      const old = document.getElementById(target)!;
+      old.replaceWith(old.cloneNode(true));
+    }, id);
+
+  test('a dropdown opens from its re-rendered trigger, with its ARIA', async ({ page }) => {
+    await setUp(page, DROPDOWN);
+    await rerender(page, 'actions');
+    const trigger = page.getByRole('button', { name: 'Actions' });
+    await expect(trigger).toHaveAttribute('aria-haspopup', 'menu');
+    await trigger.click();
+    await expect(item(page, 'Edit')).toBeFocused();
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  test('a tooltip shows on hover of its re-rendered anchor, and still describes it', async ({ page }) => {
+    await setUp(page, '<button id="info">Info</button><a11y-tooltip anchor="info">More about it</a11y-tooltip>');
+    await rerender(page, 'info');
+    const anchor = page.getByRole('button', { name: 'Info' });
+    await expect(anchor).toHaveAccessibleDescription('More about it');
+    await anchor.hover();
+    await expect(page.getByRole('tooltip')).toBeVisible();
+  });
+
+  test('a context menu opens from its re-rendered trigger', async ({ page }) => {
+    await setUp(page, '<div id="area" style="width:200px;height:100px">Area</div><a11y-context-menu trigger="area"><div role="menuitem">Copy</div></a11y-context-menu>');
+    await rerender(page, 'area');
+    await page.getByText('Area').click({ button: 'right' });
+    await expect(item(page, 'Copy')).toBeFocused();
   });
 });

@@ -1,8 +1,30 @@
 # Changelog
 
-## 1.2.2
+## 1.3.0
+
+### Features
+
+- New `fallback-focus` attribute on `<a11y-modal>`, `<a11y-drawer>` and `<a11y-emergency-dialog>`: an id or selector of the element to focus on close when the one that had focus before opening is gone. Focus used to be lost to `<body>`.
+
+- `onClose` on every overlay, with the same `reason` as the `a11y-overlay-close` event.
+
+### Changes
+
+- Anchored overlays (`<a11y-popover>`, `<a11y-tooltip>`, `<a11y-dropdown>`, `<a11y-context-menu>`): `-start` and `-end` in `placement` follow the text direction on the top and bottom sides. In right-to-left text, `bottom-start` now lines up the right edges, as `start` means in CSS. It was always the left edge.
+
+- `<a11y-notification-banner>`'s action button dismisses the banner before running `onAction`, as the snackbar's does: the banner is gone when `onAction` runs.
 
 ### Fixes
+
+- `<a11y-tooltip>`, `<a11y-dropdown>` and `<a11y-context-menu>` follow their anchor or trigger when it's replaced by a new element with the same `id` (a framework re-render), added after them, or given the `id` later. They used to stay wired to the old element, or to none: the tooltip never showed and the dropdown never opened.
+
+- Dismissing the focused toast or banner (× or action button) moves focus to the next one's × button, else back to where it was before. It used to drop to `<body>`.
+
+- `<a11y-notification-banner>`: an action button without `onAction` dismisses the banner. It did nothing. Removing the region calls `onClose` for its banners, as the snackbar region does.
+
+- A click on an `aria-disabled="true"` menu item reaches none of its listeners, and a link item doesn't navigate. The keyboard already skipped it, but a mouse click ran it.
+
+- An unknown `placement` (`"bottm"`) falls back to `bottom`. It acted like `right`.
 
 - `bindField()`'s `destroy()`, which also runs when an input is moved out of its field element, clears the custom error its `validators` set and empties the error part. The input used to keep the last message, and block its form, even after edits.
 

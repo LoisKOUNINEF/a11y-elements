@@ -18,7 +18,6 @@ import { nextId } from '../../core/ids.js';
  * in sync with the menu's open state. The menu is labelled by the anchor.
  */
 export class DropdownElement extends A11yMenuOverlayElement {
-  private _trigger: HTMLElement | null = null;
   /**
    * Whether the menu was open when the trigger was pressed. Where pressing a
    * button focuses it (Chrome, Firefox on Windows), that focus move closes the
@@ -41,24 +40,14 @@ export class DropdownElement extends A11yMenuOverlayElement {
 
   protected override onConnect(): void {
     if (!this.id) this.id = nextId('a11y-dropdown');
-    this._bindTrigger();
-    // Anchor not parsed yet (dropdown authored before it, define script loaded synchronously).
-    if (!this._trigger) this.afterParse(() => this._bindTrigger());
-  }
-
-  protected override onDisconnect(): void {
-    this._unbindTrigger();
-  }
-
-  protected override onAnchorChanged(): void {
-    super.onAnchorChanged();
-    if (this._connected) this._bindTrigger();
+    super.onConnect(); // binds the trigger, now or once it's there
   }
 
   protected override createWrapper(): HTMLElement {
     const el = super.createWrapper();
     el.classList.add('a11y-dropdown-wrapper');
-    if (this._trigger?.id) el.setAttribute('aria-labelledby', this._trigger.id);
+    const trigger = this.boundAnchor;
+    if (trigger?.id) el.setAttribute('aria-labelledby', trigger.id);
     return el;
   }
 
@@ -68,37 +57,31 @@ export class DropdownElement extends A11yMenuOverlayElement {
 
   protected override _onShown(name?: string): void {
     super._onShown(name);
-    this._trigger?.setAttribute('aria-expanded', 'true');
+    this.boundAnchor?.setAttribute('aria-expanded', 'true');
   }
 
   protected override _onHidden(name?: string): void {
     super._onHidden(name);
-    this._trigger?.setAttribute('aria-expanded', 'false');
+    this.boundAnchor?.setAttribute('aria-expanded', 'false');
   }
 
-  private _bindTrigger(): void {
-    const anchor = this.anchorElement;
-    if (anchor === this._trigger) return;
-    this._unbindTrigger();
-    if (!anchor) return;
-    anchor.setAttribute('aria-haspopup', 'menu');
-    anchor.setAttribute('aria-controls', this.id);
-    anchor.setAttribute('aria-expanded', String(this._isShowing));
-    anchor.addEventListener('pointerdown', this._onTriggerPointerDown);
-    anchor.addEventListener('pointercancel', this._onTriggerPointerCancel);
-    anchor.addEventListener('click', this._onTriggerClick);
-    this._trigger = anchor;
+  protected override bindAnchor(trigger: HTMLElement): void {
+    super.bindAnchor(trigger);
+    trigger.setAttribute('aria-haspopup', 'menu');
+    trigger.setAttribute('aria-controls', this.id);
+    trigger.setAttribute('aria-expanded', String(this._isShowing));
+    trigger.addEventListener('pointerdown', this._onTriggerPointerDown);
+    trigger.addEventListener('pointercancel', this._onTriggerPointerCancel);
+    trigger.addEventListener('click', this._onTriggerClick);
   }
 
-  private _unbindTrigger(): void {
-    const trigger = this._trigger;
-    if (!trigger) return;
+  protected override unbindAnchor(trigger: HTMLElement): void {
+    super.unbindAnchor(trigger);
     trigger.removeEventListener('pointerdown', this._onTriggerPointerDown);
     trigger.removeEventListener('pointercancel', this._onTriggerPointerCancel);
     trigger.removeEventListener('click', this._onTriggerClick);
     trigger.removeAttribute('aria-haspopup');
     trigger.removeAttribute('aria-controls');
     trigger.removeAttribute('aria-expanded');
-    this._trigger = null;
   }
 }

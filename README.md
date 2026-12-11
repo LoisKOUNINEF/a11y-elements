@@ -1402,6 +1402,7 @@ No attributes or CSS variables. The class `a11y-visually-hidden` is also usable 
   | `api` | `close()`, `open = false` or removing `open` |
 
   `close(reason)` also takes a reason, for your own close buttons. `<a11y-floating>` passes `element` but no `reason`.
+* **`onClose`:** a callback, called with the same `reason` right after `a11y-overlay-close`, once the close transition has finished (`<a11y-floating>` has its own, see there).
 * **`dismissAllOverlays()`** closes every open overlay (e.g. on navigation). It's exported from `a11y-elements/core` and from every overlay's `define.js`.
 * **Except `<a11y-floating>`**, which is visible by default and has no `open`: `dismissAllOverlays()` only collapses its expanded panel. See [`a11y-floating`](#a11y-floating).
 * **Live regions under a modal:** while a modal, drawer or emergency dialog is open, its dialog owns (`aria-owns`) the toast, banner and `announce()` regions, so screen readers that ignore what's outside an `aria-modal` dialog still read them. See [Reliability](#reliability).
@@ -1470,11 +1471,13 @@ They also share:
 
 They are positioned next to an anchor. They flip to the opposite side when there isn't room, and close on a click outside or Escape.
 
+The anchor is looked up by `id` whenever it changes: when your framework re-renders it as a new element with the same `id`, when it's added after the overlay, or when an element gets that `id` later, listeners and ARIA (`aria-describedby`, `aria-expanded`…) move to the new one.
+
 | Name | Kind | Default | Description |
 | --- | --- | --- | --- |
 | `anchor` | attribute | — | `id` of the anchor element. |
 | `anchorElement` | property | — | The anchor element itself (takes precedence over `anchor`). |
-| `placement` | attribute | `bottom` | `top`, `bottom`, `left` or `right`, optionally with `-start` / `-end` (e.g. `bottom-start`). |
+| `placement` | attribute | `bottom` | `top`, `bottom`, `left` or `right`, optionally with `-start` / `-end` (e.g. `bottom-start`). On the top and bottom sides, start and end follow the anchor's text direction: `-start` lines up the left edges, or the right edges in right-to-left text. An unknown side falls back to `bottom`, an unknown alignment is ignored. |
 | `offset` | attribute | `8` | Gap to the anchor, in px. |
 | `updatePosition()` | method | — | Recomputes the position (it already follows scroll, resize and size changes). |
 
@@ -1482,7 +1485,7 @@ They are positioned next to an anchor. They flip to the opposite side when there
 
 #### Menus (`<a11y-dropdown>`, `<a11y-context-menu>`)
 
-Items are your own children with `role="menuitem"`. Arrow keys, Home and End move between them, and Enter/Space fire a real `click`. The menu closes after an item is clicked or when focus leaves it. Mark an item `aria-disabled="true"` (or, on a `<button>`, `disabled`) to skip it.
+Items are your own children with `role="menuitem"`. Arrow keys, Home and End move between them, and Enter/Space fire a real `click`. The menu closes after an item is clicked or when focus leaves it. Mark an item `aria-disabled="true"` (or, on a `<button>`, `disabled`) to skip it: the keyboard passes over it, and a click on it reaches none of its listeners.
 
 <details>
 <summary>CSS variables shared by anchored overlays and menus</summary>
@@ -1620,7 +1623,7 @@ A menu attached to a trigger button. The anchor is the trigger: clicking it togg
 </a11y-dropdown>
 ```
 
-No attributes of its own. It takes the shared [anchored-overlay](#anchored-overlays) options: `anchor` / `anchorElement`, `placement`, `offset` and `updatePosition()`, so e.g. `placement="top-end" offset="4"` opens it above the trigger, right-aligned, 4px away. Items follow the [menu](#menus) keyboard behavior. See [Common to all overlays](#common-to-all-overlays) for `open`, `show()` / `close()`, the open/close events and `dismissAllOverlays()`.
+No attributes of its own. It takes the shared [anchored-overlay](#anchored-overlays) options: `anchor` / `anchorElement`, `placement`, `offset` and `updatePosition()`, so e.g. `placement="top-end" offset="4"` opens it above the trigger, aligned to its end (its right edge in left-to-right text), 4px away. Items follow the [menu](#menus) keyboard behavior. See [Common to all overlays](#common-to-all-overlays) for `open`, `show()` / `close()`, the open/close events and `dismissAllOverlays()`.
 
 <details>
 <summary>CSS variables</summary>
@@ -1851,7 +1854,7 @@ modal.open = true;
 
 ### `a11y-notification-banner`
 
-Full-width banners that stay until the user dismisses them (or you call `dismissAll()`). Place one region in the page, or skip it and use `showNotificationBanner()`, which finds or creates one.
+Full-width banners that stay until the user dismisses them (or you call `dismissAll()`). Dismissing the banner that has focus moves focus to the next banner's × button, else back to where it was before. Place one region in the page, or skip it and use `showNotificationBanner()`, which finds or creates one.
 
 ```html
 <a11y-notification-banner id="banners" max-stack="2"></a11y-notification-banner>
@@ -1886,8 +1889,8 @@ It's a page region, not an open/close overlay: it fires no open/close events and
 | --- | --- | --- |
 | `type` | `info` | `info`, `success`, `warning` or `error` (`error` uses `role="alert"`). |
 | `position` | `--a11y-notification-banner-position`, else `top` | `top` or `bottom`. |
-| `actionText` / `onAction` | — | Adds an action button; clicking it runs `onAction` and dismisses the banner. |
-| `onClose` | — | Called when the banner is dismissed. |
+| `actionText` / `onAction` | — | Adds an action button; clicking it dismisses the banner, then runs `onAction` (if any). |
+| `onClose` | — | Called once the banner is gone: × button, action button (after `onAction`), `dismissAll()`, or the region removed from the page. Not called for a queued banner that never showed. |
 | `maxStack` | — | Sets `max-stack` on the region (sticky for later banners). |
 
 To set the default position for every banner, use CSS, like any other style property:
@@ -1964,7 +1967,7 @@ Also takes the shared [anchored-overlay](#anchored-overlays) options: `anchor` /
 
 ### `a11y-snackbar`
 
-Toast notifications that dismiss themselves: after 3 s by default, or 10 s when the toast has an action button. The countdown pauses while the toast is hovered or focused. A round × button in each toast's top-right corner dismisses it early (without running `onAction`). Place one region in the page, or skip it and use `notify()`, which finds or creates one.
+Toast notifications that dismiss themselves: after 3 s by default, or 10 s when the toast has an action button. The countdown pauses while the toast is hovered or focused. Dismissing the toast that has focus moves focus to the next toast's × button, else back to where it was before. A round × button in each toast's top-right corner dismisses it early (without running `onAction`). Place one region in the page, or skip it and use `notify()`, which finds or creates one.
 
 ```html
 <a11y-snackbar max-stack="5"></a11y-snackbar>

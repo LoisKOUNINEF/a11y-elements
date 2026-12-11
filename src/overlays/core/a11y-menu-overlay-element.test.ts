@@ -143,6 +143,19 @@ describe('A11yMenuOverlayElement', () => {
     expect(el.open).toBe(true);
   });
 
+  it('a click on an aria-disabled item reaches none of its own click listeners, as the keyboard skips it', () => {
+    const el = mount();
+    el.open = true;
+    const disabled = el.querySelector('[aria-disabled="true"]') as HTMLElement;
+    const onItem = vi.fn();
+    disabled.addEventListener('click', onItem);
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+    disabled.dispatchEvent(click);
+    expect(onItem).not.toHaveBeenCalled();
+    expect(click.defaultPrevented).toBe(true); // a disabled link item doesn't navigate either
+    expect(el.open).toBe(true);
+  });
+
   it('closes when focus moves outside the menu (focusout to an unrelated element)', () => {
     const el = mount();
     el.open = true;

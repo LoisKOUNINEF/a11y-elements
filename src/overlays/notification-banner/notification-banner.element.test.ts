@@ -78,7 +78,7 @@ describe('a11y-notification-banner element', () => {
     expect(el.querySelector('.a11y-notification-banner')).toBeNull();
   });
 
-  it('the action button calls onAction AND also dismisses (unlike snackbar, whose action click does not trigger onClose separately)', () => {
+  it('the action button calls onAction, then dismisses (onClose)', () => {
     const el = document.createElement('a11y-notification-banner') as any;
     document.body.appendChild(el);
     const onAction = vi.fn();

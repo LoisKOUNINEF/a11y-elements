@@ -376,3 +376,53 @@ describe('a11y-tooltip — touch and clicks', () => {
     expect(el.open).toBe(false);
   });
 });
+
+describe('a11y-tooltip — anchor replaced or added later', () => {
+  const settle = () => Promise.resolve(); // the page watcher runs in a microtask, after the DOM change
+
+  function replaceAnchor(): HTMLButtonElement {
+    const next = document.createElement('button');
+    next.id = 'trigger';
+    anchor.replaceWith(next);
+    return next;
+  }
+
+  it('follows an anchor replaced by a new element with the same id (a framework re-render)', async () => {
+    const el = mount();
+    const next = replaceAnchor();
+    await settle();
+    expect(next.getAttribute('aria-describedby')).toBe(el.id);
+    expect(anchor.hasAttribute('aria-describedby')).toBe(false);
+    pointer(next, 'pointerenter');
+    vi.advanceTimersByTime(300);
+    expect(el.open).toBe(true);
+  });
+
+  it('binds an anchor added after it, once the page is parsed', async () => {
+    const el = document.createElement('a11y-tooltip') as any;
+    el.setAttribute('anchor', 'late');
+    el.textContent = 'Later';
+    document.body.appendChild(el);
+    const late = document.body.appendChild(document.createElement('button'));
+    late.id = 'late';
+    await settle();
+    expect(late.getAttribute('aria-describedby')).toBe(el.id);
+  });
+
+  it('also binds when an element gets the id later', async () => {
+    const el = document.createElement('a11y-tooltip') as any;
+    el.setAttribute('anchor', 'renamed');
+    document.body.appendChild(el);
+    anchor.id = 'renamed';
+    await settle();
+    expect(anchor.getAttribute('aria-describedby')).toBe(el.id);
+  });
+
+  it('stops following once removed', async () => {
+    const el = mount();
+    el.remove();
+    const next = replaceAnchor();
+    await settle();
+    expect(next.hasAttribute('aria-describedby')).toBe(false);
+  });
+});

@@ -53,6 +53,15 @@ describe('a11y-tree', () => {
       expect(group(el, 'fruits').getAttribute('role')).toBe('group');
     });
 
+    it('an empty tree has no root and no Tab stop, and takes items added later', async () => {
+      const el = mount({ label: 'Food' }, '');
+      expect(tabStops(el)).toEqual([]);
+      el.innerHTML = MARKUP;
+      await flush();
+      expect(el.querySelector('ul')!.getAttribute('role')).toBe('tree');
+      expect(tabStops(el)).toEqual(['fruits']);
+    });
+
     it('keeps aria-labelledby the consumer put on the root list', () => {
       const el = mount({ label: 'Food' }, MARKUP.replace('<ul>', '<ul aria-labelledby="heading">'));
       expect(el.querySelector('ul')!.hasAttribute('aria-label')).toBe(false);
@@ -160,6 +169,25 @@ describe('a11y-tree', () => {
       expect(item(el, 'vegetables').getAttribute('aria-expanded')).toBe('true');
       expect(document.activeElement).toBe(item(el, 'carrot'));
     });
+
+    it('does not take focus back after focus left to nowhere and the item was then removed', async () => {
+      const el = mount();
+      item(el, 'banana').focus();
+      item(el, 'banana').blur(); // focusout with no relatedTarget
+      await flush();
+      item(el, 'banana').remove();
+      await flush();
+      expect(document.activeElement).toBe(document.body);
+      expect(tabStops(el)).toEqual(['fruits']);
+    });
+
+    it('focusItem() and reveal() ignore unknown keys and elements outside the tree', () => {
+      const el = mount();
+      item(el, 'apple').focus();
+      el.focusItem('nope');
+      expect(el.reveal(document.body)).toBe(false);
+      expect(document.activeElement).toBe(item(el, 'apple'));
+    });
   });
 
   describe('keyboard', () => {
@@ -247,6 +275,25 @@ describe('a11y-tree', () => {
       expect(press(item(el, 'apple'), 'ArrowDown', { ctrlKey: true })).toBe(true); // not prevented
     });
 
+    it('leaves non-printable keys and Space (without selection) to the page; swallows an unmatched letter', () => {
+      const el = mount();
+      const apple = item(el, 'apple');
+      apple.focus();
+      expect(press(apple, 'F2')).toBe(true);
+      expect(press(apple, ' ')).toBe(true);
+      expect(press(apple, 'z')).toBe(false); // no label starts with "z"
+      expect(document.activeElement).toBe(apple);
+    });
+
+    it('Left on a first-level item that is not open stays put', () => {
+      const el = mount();
+      const grains = item(el, 'grains');
+      grains.focus();
+      press(grains, 'ArrowLeft');
+      expect(document.activeElement).toBe(grains);
+      expect(grains.getAttribute('aria-expanded')).toBe('false');
+    });
+
     it('does not handle keys from content inside an item', () => {
       const el = mount({}, `<ul><li data-tree-item="a"><span data-tree-label>A <input></span></li>
         <li data-tree-item="b"><span data-tree-label>B</span></li></ul>`);
@@ -293,6 +340,18 @@ describe('a11y-tree', () => {
       label(el, 'carrot').click();
       expect(onActivate).toHaveBeenCalledWith(item(el, 'carrot'));
       expect(document.activeElement).toBe(item(el, 'carrot'));
+    });
+
+    it('ignores clicks outside an item\'s own label and toggle', () => {
+      const el = mount({ selection: 'single' }, MARKUP.replace('>Apple<', '>Apple <em>x</em><'));
+      const onActivate = vi.fn();
+      el.onActivate = onActivate;
+      item(el, 'fruits').click(); // the item, not its label
+      group(el, 'fruits').click();
+      expect(onActivate).not.toHaveBeenCalled();
+      expect(el.selected).toBe('');
+      label(el, 'apple').querySelector('em')!.click(); // inside the label: counts
+      expect(onActivate).toHaveBeenCalledWith(item(el, 'apple'));
     });
   });
 
@@ -351,6 +410,34 @@ describe('a11y-tree', () => {
       expect(el.reveal('bing')).toBe(true);
       expect(item(el, 'cherry').getAttribute('aria-expanded')).toBe('true');
       expect(el.reveal('nope')).toBe(false);
+    });
+
+    it('keeps the open state of items without a key by element', async () => {
+      const el = mount({}, `<ul>${node('', 'Fruits', node('apple', 'Apple'), 'data-tree-expanded')}${node('', 'Vegetables', node('carrot', 'Carrot'))}</ul>`);
+      const [fruits, veg] = [...el.querySelectorAll<HTMLElement>('[role="treeitem"][aria-level="1"]')];
+      expect(fruits!.getAttribute('aria-expanded')).toBe('true');
+      expect(veg!.getAttribute('aria-expanded')).toBe('false');
+      el.collapse(fruits!);
+      el.expand(veg!);
+      veg!.setAttribute('data-tree-expanded', ''); // read once only
+      fruits!.setAttribute('data-tree-parent', ''); // any marker change re-syncs
+      await flush();
+      expect(fruits!.getAttribute('aria-expanded')).toBe('false');
+      expect(veg!.getAttribute('aria-expanded')).toBe('true');
+    });
+
+    it('moves the tree role when the items move to another list, clearing the old one', async () => {
+      const el = mount({ label: 'Food', selection: 'multiple' });
+      const old = el.querySelector('ul')!;
+      const next = document.createElement('ul');
+      next.append(...old.children);
+      el.append(next);
+      await flush();
+      expect(next.getAttribute('role')).toBe('tree');
+      expect(next.getAttribute('aria-label')).toBe('Food');
+      expect(next.getAttribute('aria-multiselectable')).toBe('true');
+      for (const name of ['role', 'aria-label', 'aria-multiselectable']) expect(old.hasAttribute(name)).toBe(false);
+      expect(old.classList.contains('a11y-tree__root')).toBe(false);
     });
 
     it('settles after its own writes (no observer loop)', async () => {
@@ -426,6 +513,17 @@ describe('a11y-tree selection="multiple": model', () => {
     expect(mount().selectedKeys).toEqual([]); // selection="none"
   });
 
+  it('in single mode, selected = "" and selectedKeys = [] clear the selection', () => {
+    const el = mount({ selection: 'single', selected: 'apple' });
+    el.selected = '';
+    expect(el.hasAttribute('selected')).toBe(false);
+    el.selected = 'banana';
+    el.selectedKeys = [];
+    expect(el.selected).toBe('');
+    expect(el.selectedKeys).toEqual([]);
+    expect(item(el, 'banana').getAttribute('aria-selected')).toBe('false');
+  });
+
   it('switching from single to multiple keeps the selected item, and back to none drops the states', async () => {
     const el = mount({ selection: 'single', selected: 'banana' });
     el.selection = 'multiple';
@@ -488,6 +586,17 @@ describe('a11y-tree selection="multiple": toggle', () => {
     vi.advanceTimersByTime(5000);
     label(el, 'fruits').click();
     expect(said()).toBe('Fruits deselected');
+  });
+
+  it('an item without a label is announced, and found by typeahead, by its own text', () => {
+    vi.useFakeTimers();
+    const el = mount({ selection: 'multiple' }, `<ul>${node('a', 'Apple')}<li data-tree-item="k">Kiwi</li></ul>`);
+    item(el, 'a').focus();
+    press(item(el, 'a'), 'k');
+    expect(document.activeElement).toBe(item(el, 'k'));
+    press(item(el, 'k'), ' ');
+    vi.advanceTimersByTime(100);
+    expect(document.querySelector('.a11y-live-announcer[role="status"]')?.textContent?.replace(/\u00a0/g, '')).toBe('Kiwi selected');
   });
 
   it('a Ctrl/Cmd+click toggles too, and a click still activates', () => {
@@ -570,6 +679,17 @@ describe('a11y-tree selection="multiple": ranges and select all', () => {
     el.addEventListener('a11y-tree-change', (e) => changes.push(e));
     press(item(el, 'fruits'), 'ArrowUp', { shiftKey: true }); // the first item: nothing to reach
     expect(changes).toEqual([]);
+  });
+
+  it('other Shift keys keep their plain meaning: Shift+Right opens, Shift+letter types ahead', () => {
+    const el = mount({ selection: 'multiple' });
+    const veg = item(el, 'vegetables');
+    veg.focus();
+    expect(press(veg, 'ArrowRight', { shiftKey: true })).toBe(false);
+    expect(veg.getAttribute('aria-expanded')).toBe('true');
+    press(veg, 'G', { shiftKey: true });
+    expect(document.activeElement).toBe(item(el, 'grains'));
+    expect(el.selectedKeys).toEqual([]);
   });
 
   it('plain arrows move focus without selecting', () => {

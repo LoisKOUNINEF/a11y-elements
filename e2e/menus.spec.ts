@@ -210,3 +210,97 @@ test.describe('triggers re-rendered by a framework', () => {
     await expect(item(page, 'Copy')).toBeFocused();
   });
 });
+
+const VIEW_MENU = `<button id="view">View</button>
+  <a11y-dropdown anchor="view">
+    <div role="menuitemcheckbox" id="wrap">Word wrap</div>
+    <div role="menuitemcheckbox" id="ruler" aria-checked="true">Ruler</div>
+    <div role="group" aria-label="Size">
+      <div role="menuitemradio" id="small" aria-checked="true">Small</div>
+      <div role="menuitemradio" id="large">Large</div>
+    </div>
+    <div role="menuitem" id="reset">Reset</div>
+  </a11y-dropdown>`;
+
+test.describe('checkbox and radio items', () => {
+  test('arrows reach them; Space toggles and keeps the menu open, Enter toggles and closes', async ({ page }) => {
+    await setUp(page, VIEW_MENU);
+    const trigger = page.locator('#view');
+    await trigger.focus();
+    await page.keyboard.press('Enter');
+    const wrap = page.getByRole('menuitemcheckbox', { name: 'Word wrap' });
+    await expect(wrap).toBeFocused();
+    await expect(wrap).toHaveAttribute('aria-checked', 'false');
+    await page.keyboard.press('Space');
+    await expect(wrap).toHaveAttribute('aria-checked', 'true');
+    await expect(wrap).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    const large = page.getByRole('menuitemradio', { name: 'Large' });
+    await expect(large).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(large).toHaveAttribute('aria-checked', 'true');
+    await expect(page.locator('#small')).toHaveAttribute('aria-checked', 'false');
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    await expect(trigger).toBeFocused();
+  });
+
+  test('a click toggles a checkbox item and closes; the check mark shows only when checked', async ({ page }) => {
+    await setUp(page, VIEW_MENU);
+    await page.locator('#view').click();
+    const mark = (id: string) => page.locator(`#${id}`).evaluate((el) => getComputedStyle(el, '::before').content);
+    expect(await mark('ruler')).toMatch(/✓/);
+    expect(await mark('wrap')).not.toMatch(/✓/);
+    expect(await mark('small')).toMatch(/●/);
+    await page.getByRole('menuitemcheckbox', { name: 'Ruler' }).click();
+    await expect(page.locator('#ruler')).toHaveAttribute('aria-checked', 'false');
+    await expect(page.locator('#view')).toHaveAttribute('aria-expanded', 'false');
+  });
+});
+
+test.describe('typeahead', () => {
+  const MENU = `<button id="t">File</button>
+    <a11y-dropdown anchor="t">
+      <div role="menuitem">Copy</div>
+      <div role="menuitem">Cut</div>
+      <div role="menuitem">Paste</div>
+      <div role="menuitem" aria-disabled="true">Close</div>
+      <div role="menuitem">Delete</div>
+    </a11y-dropdown>`;
+
+  test('a letter moves to the next item starting with it; repeating cycles; quick letters match a prefix', async ({ page }) => {
+    await setUp(page, MENU);
+    await page.locator('#t').focus();
+    await page.keyboard.press('Enter');
+    await expect(item(page, 'Copy')).toBeFocused();
+    await page.keyboard.press('d');
+    await expect(item(page, 'Delete')).toBeFocused();
+    await page.waitForTimeout(600);
+    await page.keyboard.press('c');
+    await expect(item(page, 'Copy')).toBeFocused();
+    await page.keyboard.press('c');
+    await expect(item(page, 'Cut')).toBeFocused(); // Close is disabled
+    await page.waitForTimeout(600);
+    await page.keyboard.type('pa');
+    await expect(item(page, 'Paste')).toBeFocused();
+    await expect(page.locator('#t')).toHaveAttribute('aria-expanded', 'true');
+  });
+});
+
+test.describe('arrow keys on the dropdown trigger', () => {
+  test('ArrowDown opens on the first enabled item, ArrowUp on the last, without scrolling the page', async ({ page }) => {
+    await setUp(page, `<div style="height: 3000px"></div>${DROPDOWN}`);
+    const trigger = page.locator('#actions');
+    await trigger.scrollIntoViewIfNeeded();
+    await trigger.focus();
+    const scrollBefore = await page.evaluate(() => scrollY);
+    await page.keyboard.press('ArrowDown');
+    await expect(item(page, 'Edit')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(trigger).toBeFocused();
+    await page.keyboard.press('ArrowUp');
+    await expect(item(page, 'Delete')).toBeFocused();
+    expect(await page.evaluate(() => scrollY)).toBe(scrollBefore);
+  });
+});

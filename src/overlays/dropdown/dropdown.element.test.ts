@@ -187,3 +187,55 @@ describe('a11y-dropdown — trigger replaced', () => {
     expect(next.getAttribute('aria-expanded')).toBe('true');
   });
 });
+
+describe('a11y-dropdown — arrow keys on the trigger', () => {
+  function press(k: string): KeyboardEvent {
+    const e = new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true });
+    anchor.dispatchEvent(e);
+    return e;
+  }
+
+  it('ArrowDown opens the menu with focus on the first item', () => {
+    const el = mount();
+    anchor.focus();
+    const e = press('ArrowDown');
+    expect(e.defaultPrevented).toBe(true);
+    expect(el.open).toBe(true);
+    expect(document.activeElement!.textContent).toBe('Edit');
+  });
+
+  it('ArrowUp opens the menu with focus on the last item', () => {
+    const el = mount();
+    anchor.focus();
+    press('ArrowUp');
+    expect(el.open).toBe(true);
+    expect(document.activeElement!.textContent).toBe('Delete');
+  });
+
+  it('ArrowUp skips a disabled last item', () => {
+    const el = mount();
+    el.lastElementChild!.setAttribute('aria-disabled', 'true');
+    anchor.focus();
+    press('ArrowUp');
+    expect(document.activeElement!.textContent).toBe('Edit');
+  });
+
+  it('a later open by click focuses the first item again', () => {
+    const el = mount();
+    press('ArrowUp');
+    el.open = false;
+    anchor.click();
+    expect(document.activeElement!.textContent).toBe('Edit');
+  });
+
+  it('leaves other keys and modified arrows alone, and stops listening once unbound', () => {
+    const el = mount();
+    expect(press('ArrowLeft').defaultPrevented).toBe(false);
+    const alt = new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, bubbles: true, cancelable: true });
+    anchor.dispatchEvent(alt);
+    expect(el.open).toBe(false);
+    el.remove();
+    press('ArrowDown');
+    expect(el.open).toBe(false);
+  });
+});

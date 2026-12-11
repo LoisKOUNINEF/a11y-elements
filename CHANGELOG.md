@@ -8,6 +8,12 @@
 
 - `onClose` on every overlay, with the same `reason` as the `a11y-overlay-close` event.
 
+- `<a11y-dropdown>` and `<a11y-context-menu>` take `role="menuitemcheckbox"` and `role="menuitemradio"` items, with the arrow keys of plain items. The menu keeps their `aria-checked`. Space toggles one without closing the menu; a click or Enter toggles it and closes. Radio items are grouped by their `role="group"`. New variable: `--a11y-menu-item-check-width`.
+
+- Typeahead in menus: a letter moves focus to the next item whose name starts with it. Repeating it cycles, and letters typed quickly match a longer start.
+
+- ↓ / ↑ on an `<a11y-dropdown>`'s trigger opens the menu with focus on its first / last item.
+
 ### Changes
 
 - Anchored overlays (`<a11y-popover>`, `<a11y-tooltip>`, `<a11y-dropdown>`, `<a11y-context-menu>`): `-start` and `-end` in `placement` follow the text direction on the top and bottom sides. In right-to-left text, `bottom-start` now lines up the right edges, as `start` means in CSS. It was always the left edge.

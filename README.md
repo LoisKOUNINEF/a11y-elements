@@ -1485,7 +1485,19 @@ The anchor is looked up by `id` whenever it changes: when your framework re-rend
 
 #### Menus (`<a11y-dropdown>`, `<a11y-context-menu>`)
 
-Items are your own children with `role="menuitem"`. Arrow keys, Home and End move between them, and Enter/Space fire a real `click`. The menu closes after an item is clicked or when focus leaves it. Mark an item `aria-disabled="true"` (or, on a `<button>`, `disabled`) to skip it: the keyboard passes over it, and a click on it reaches none of its listeners.
+Items are your own children with `role="menuitem"`, `"menuitemcheckbox"` or `"menuitemradio"`. Arrow keys, Home and End move between them, typing a letter moves to the next item whose name starts with it (repeat it to cycle, or type a few letters quickly), and Enter/Space fire a real `click`. The menu closes after an item is clicked or when focus leaves it. Mark an item `aria-disabled="true"` (or, on a `<button>`, `disabled`) to skip it: the keyboard passes over it, and a click on it reaches none of its listeners.
+
+Checkbox and radio items keep their own `aria-checked`, and show a ✓ or ● when checked. A click or Enter toggles a checkbox item, or checks a radio item and unchecks the other radio items of its `role="group"` (or of the menu, outside a group), then closes the menu. Space does the same but keeps the menu open, to set several in a row. Your click listener already sees the new `aria-checked`, and `preventDefault()` in it undoes the change.
+
+```html
+<a11y-dropdown anchor="view-btn">
+    <div role="menuitemcheckbox" aria-checked="true">Word wrap</div>
+    <div role="group" aria-label="Text size">
+        <div role="menuitemradio" aria-checked="true">Small</div>
+        <div role="menuitemradio">Large</div>
+    </div>
+</a11y-dropdown>
+```
 
 <details>
 <summary>CSS variables shared by anchored overlays and menus</summary>
@@ -1494,6 +1506,7 @@ Items are your own children with `role="menuitem"`. Arrow keys, Home and End mov
 | --- | --- |
 | `--a11y-anchored-overlay-initial-scale` | `0.97` |
 | `--a11y-anchored-overlay-transition-duration` | `0.15s` |
+| `--a11y-menu-item-check-width` | `1.5em` |
 | `--a11y-menu-item-color-background` | `#ffffff` |
 | `--a11y-menu-item-color-secondary-hover` | `#4b5563` |
 | `--a11y-menu-item-color-text` | `#111827` |
@@ -1612,7 +1625,7 @@ The close button uses the modal's `--a11y-modal-close-button-size` and `--a11y-m
 
 ### `a11y-dropdown`
 
-A menu attached to a trigger button. The anchor is the trigger: clicking it toggles the menu, and it gets `aria-haspopup`, `aria-controls` and `aria-expanded`. See [Anchored overlays](#anchored-overlays) and [Menus](#menus).
+A menu attached to a trigger button. The anchor is the trigger: clicking it toggles the menu, ↓ / ↑ open it on its first / last item, and it gets `aria-haspopup`, `aria-controls` and `aria-expanded`. See [Anchored overlays](#anchored-overlays) and [Menus](#menus).
 
 ```html
 <button id="actions-btn">Actions</button>

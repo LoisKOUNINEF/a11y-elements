@@ -16,6 +16,7 @@ import { nextId } from '../../core/ids.js';
  * `<button>`) toggles the menu — no click handler to wire yourself — and it
  * gets `aria-haspopup="menu"`, `aria-controls`, and an `aria-expanded` kept
  * in sync with the menu's open state. The menu is labelled by the anchor.
+ * ↓ / ↑ on the trigger open the menu with focus on its first / last item.
  */
 export class DropdownElement extends A11yMenuOverlayElement {
   /**
@@ -36,6 +37,14 @@ export class DropdownElement extends A11yMenuOverlayElement {
     const wasOpen = e.detail > 0 && this._openAtPress !== null ? this._openAtPress : this.open;
     this._openAtPress = null;
     this.open = !wasOpen;
+  };
+
+  /** The menu button's ↓ / ↑: open with focus on the first / last item. */
+  private _onTriggerKeyDown = (e: KeyboardEvent): void => {
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault(); // no page scroll
+    this.openWithFocusOn(e.key === 'ArrowDown' ? 'first' : 'last');
   };
 
   protected override onConnect(): void {
@@ -73,6 +82,7 @@ export class DropdownElement extends A11yMenuOverlayElement {
     trigger.addEventListener('pointerdown', this._onTriggerPointerDown);
     trigger.addEventListener('pointercancel', this._onTriggerPointerCancel);
     trigger.addEventListener('click', this._onTriggerClick);
+    trigger.addEventListener('keydown', this._onTriggerKeyDown);
   }
 
   protected override unbindAnchor(trigger: HTMLElement): void {
@@ -80,6 +90,7 @@ export class DropdownElement extends A11yMenuOverlayElement {
     trigger.removeEventListener('pointerdown', this._onTriggerPointerDown);
     trigger.removeEventListener('pointercancel', this._onTriggerPointerCancel);
     trigger.removeEventListener('click', this._onTriggerClick);
+    trigger.removeEventListener('keydown', this._onTriggerKeyDown);
     trigger.removeAttribute('aria-haspopup');
     trigger.removeAttribute('aria-controls');
     trigger.removeAttribute('aria-expanded');

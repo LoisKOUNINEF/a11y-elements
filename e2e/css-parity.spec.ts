@@ -28,6 +28,7 @@ const FIXTURES: Record<string, string> = {
   switch: `<a11y-switch label="Notifications"><input type="checkbox" checked></a11y-switch>`,
   tabs: `<a11y-tabs label="Projects" selected="b"><div data-tablist><button data-tab="a">A</button><button data-tab="b">B</button><button data-tab="c" disabled>C</button></div>
       <section data-panel="a">a</section><section data-panel="b">b</section><section data-panel="c">c</section></a11y-tabs>`,
+  toolbar: `<a11y-toolbar aria-label="Formatting"><button>B</button><button>I</button></a11y-toolbar><a11y-toolbar aria-label="Side" orientation="vertical"><button>A</button><button>B</button></a11y-toolbar>`,
   textarea: `<a11y-textarea><a11y-label>Bio</a11y-label><textarea required maxlength="20"></textarea><a11y-counter></a11y-counter><a11y-error>Bad</a11y-error></a11y-textarea>`,
   tree: `<a11y-tree label="Food" selection="single" selected="b"><ul>
       <li data-tree-item="a" data-tree-expanded><span data-tree-label><span data-tree-toggle></span>Fruits</span>

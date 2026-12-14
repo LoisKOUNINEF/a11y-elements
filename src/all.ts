@@ -24,6 +24,7 @@ export { SpinnerElement } from './components/spinner/define.js';
 export { SwitchElement } from './components/switch/define.js';
 export { TabsElement } from './components/tabs/define.js';
 export { TextareaElement } from './components/textarea/define.js';
+export { ToolbarElement } from './components/toolbar/define.js';
 export { TreeElement } from './components/tree/define.js';
 export type { TreeActivateDetail, TreeChangeDetail, TreeSelection, TreeToggleDetail } from './components/tree/define.js';
 export { ReorderElement } from './components/reorder/define.js';

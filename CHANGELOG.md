@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.0
+
+### Features
+
+- New `<a11y-toolbar>` (`a11y-elements/components/toolbar`): the WAI-ARIA Toolbar pattern around your own buttons. One Tab stop for the group (roving `tabindex`, which remembers the last item focused or clicked). ← / → (↑ / ↓ with `orientation="vertical"`, mirrored in right-to-left text) move between items, wrapping at the ends; Home / End go to the first and last. Disabled items are skipped, `aria-disabled` ones stay focusable. Enter, Space, modified keys and the other axis's arrows are left to the item, so an `<a11y-dropdown>` trigger inside still opens its menu with ↓. New variable: `--a11y-toolbar-gap`.
+
 ## 1.3.0
 
 ### Features

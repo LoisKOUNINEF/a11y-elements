@@ -28,6 +28,7 @@ Framework-agnostic accessibility Custom Elements (Web Components). A behavior la
 - [`<a11y-spinner>`](#a11y-spinner)
 - [`<a11y-switch>`](#a11y-switch)
 - [`<a11y-tabs>`](#a11y-tabs)
+- [`<a11y-toolbar>`](#a11y-toolbar)
 - [`<a11y-tree>`](#a11y-tree)
 - [`<a11y-textarea>`](#a11y-textarea)
 - [`<a11y-visually-hidden>`](#a11y-visually-hidden)
@@ -1232,6 +1233,49 @@ Turns your own tab buttons and panels into the WAI-ARIA Tabs pattern (automatic 
 | `--a11y-tabs-tab-line-height` | `1.4` |
 | `--a11y-tabs-tab-padding` | `0.5rem 1rem` |
 | `--a11y-tabs-transition-duration` | `0.2s` |
+
+</details>
+
+### `a11y-toolbar`
+
+Turns a row of your own controls into the WAI-ARIA Toolbar pattern: one Tab stop for the whole group, arrow keys between its items. `import 'a11y-elements/components/toolbar'` (zero-build: `dist/browser/components/toolbar/define.js`).
+
+```html
+<a11y-toolbar aria-label="Formatting" aria-controls="note-body">
+    <button type="button" aria-pressed="false">Bold</button>
+    <button type="button" aria-pressed="false">Italic</button>
+    <button type="button" id="size-btn">Size</button>
+    <a11y-dropdown anchor="size-btn" placement="bottom-start">
+        <div role="menuitemradio" aria-checked="true">Normal</div>
+        <div role="menuitemradio" aria-checked="false">Large</div>
+    </a11y-dropdown>
+</a11y-toolbar>
+<textarea id="note-body"></textarea>
+```
+
+* Sets `role="toolbar"` on itself unless it already has a role, and `aria-orientation`. The accessible name (`aria-label` or `aria-labelledby`) and `aria-controls` are yours to set.
+* Items are its `button`, `[role="button"]` and `[tabindex]` descendants, except those inside a nested toolbar or menu (`role="toolbar"`, `role="menu"`, `role="menubar"`, `<a11y-toolbar>`, `<a11y-dropdown>`, `<a11y-context-menu>`) or a `hidden` element. Added and removed items, and `disabled`/`hidden` changes, are followed.
+* Roving `tabindex`: one item has `tabindex="0"`, the others `-1`. That's the last item focused or clicked, else the first enabled one. When it's removed or disabled, the next enabled item takes over.
+* Natively disabled items (`disabled`, or inside a disabled `<fieldset>`) are skipped. `aria-disabled="true"` items stay focusable, as the APG recommends, so users can find them. When every item is disabled (a disabled `<fieldset>` around the toolbar), none can be reached with Tab, and the tab stop comes back when the fieldset is enabled again.
+* The element doesn't handle Enter, Space, keys with Ctrl/Meta/Alt, the other axis's arrows (Up/Down in a horizontal toolbar), or keys a control already handled (`preventDefault()`). That way a menu button inside, like the anchor of an `<a11y-dropdown>`, still opens its menu with ↓ / ↑.
+
+| Key | Horizontal | Vertical |
+| --- | --- | --- |
+| → / ← | Next / previous item (mirrored in right-to-left text), wrapping | — |
+| ↓ / ↑ | — | Next / previous item, wrapping |
+| Home / End | First / last item | First / last item |
+
+| Name | Kind | Default | Description |
+| --- | --- | --- | --- |
+| `orientation` | attribute / property | `horizontal` | `vertical` stacks the items and uses ↓ / ↑. Sets `aria-orientation`. |
+| `items` | property (read-only) | — | The toolbar's items, in document order. |
+
+<details>
+<summary>CSS variables</summary>
+
+| Variable | Default |
+| --- | --- |
+| `--a11y-toolbar-gap` | `0.25rem` |
 
 </details>
 

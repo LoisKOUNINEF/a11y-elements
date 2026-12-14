@@ -70,6 +70,16 @@ function snapshot(page: Page, shadowHost?: string): Promise<string[]> {
   return page.evaluate(async (host) => {
     await new Promise((r) => setTimeout(r, 400)); // positioning, show delays
     const root: ParentNode = host ? document.querySelector(host)!.shadowRoot! : document.body;
+    // Let open transitions end rather than freeze them below: on a slow runner one of the two
+    // loads would be caught mid-way, and modals move focus off their wrapper only once theirs
+    // ends (on transitionend, or a fallback timer 50ms later), so give that time to run too.
+    const transitions = [...root.querySelectorAll('*')]
+      .flatMap((el) => el.getAnimations({ subtree: false }))
+      .filter((a) => a instanceof CSSTransition);
+    if (transitions.length) {
+      await Promise.all(transitions.map((a) => a.finished.catch(() => {})));
+      await new Promise((r) => setTimeout(r, 100));
+    }
     // Per element: document.getAnimations() doesn't reach into shadow roots.
     for (const el of root.querySelectorAll('*')) {
       for (const a of el.getAnimations({ subtree: false })) {

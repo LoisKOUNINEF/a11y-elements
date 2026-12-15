@@ -144,7 +144,7 @@ my-widget { --a11y-spinner-animation-name: my-widget-spin; }
 
 * Instead of `tokens.css` or `a11y-dark.css`, set the `--a11y-color-*` semantic variables on your own element. Custom properties inherit into every element inside it.
 * In a shadow root, adopt the file as is (`adoptedStyleSheets`, or a `<link>` inside the root). Keyframes declared in a shadow root apply there, so the complete files work.
-* Overlays move to `document.body`, out of a widget's element and out of any shadow root, so they aren't styled there.
+* Overlays move to `document.body`, out of a widget's element and out of any shadow root, so they aren't styled there. The exception is `<a11y-tooltip portal="none">`, which stays where it's written (see [`a11y-tooltip`](#a11y-tooltip)). `tooltip.css` has no `:root`, `html` or `body` rule, so it compiles under a widget's tags as is.
 * Inside a shadow root, two behaviors look ids up in the document, so they find nothing: `<a11y-tabs>`'s handling of same-page links and hashes, and `<a11y-anchor>`'s `aria-labelledby` text.
 
 ### Trusted Types (CSP)
@@ -160,6 +160,7 @@ Without Trusted Types nothing changes. With them:
 * **The `a11y-elements` policy only covers `raw()`.** It is created the first time `raw()` markup is parsed. It passes that markup through unchanged: the markup is parsed into the inert document behind a `<template>` (nothing loads or runs there), then sanitized as nodes before anything reaches the page. The policy is private to the library, so no other script can use it. The library never creates a `default` policy.
 * **`trustedRaw()` needs a `TrustedHTML`.** Its markup is inserted unsanitized, so it doesn't go through the library's policy: pass it a value made by your own policy, e.g. `trustedRaw(myPolicy.createHTML(markup))`. A plain string is rejected by the browser when the content is inserted.
 * **`String(raw(…))` and `.__html` are strings.** If you assign them to `innerHTML` yourself, that's your own sink, and it needs your own policy.
+* **Under a framework that [replaces the library's sanitizer](#host-integration-a-frameworks-own-sanitizer)** (Nutin), the framework's policy is used instead, and `a11y-elements` needn't be listed.
 * **Loading two copies of the library** (two versions, or `dist/core` alongside `dist/browser`) makes two policies with the same name. The second copy to render logs a warning and its content is rejected, unless the CSP allows duplicates: `trusted-types a11y-elements 'allow-duplicates'`. One `dist/browser` load is a single copy: its elements share one chunk.
 * `h()` sets attributes with `setAttribute()`, so `h('script', { src })` is a Trusted Types sink of yours, and the browser rejects it without a `TrustedScriptURL`.
 
@@ -247,6 +248,43 @@ setStrings({
 * An instance attribute wins over `setStrings()`, which wins over the default. Keys you leave out keep their current value.
 * Elements already on the page update right away, so calling it again on a language switch is enough.
 * `resetStrings()` restores the English defaults.
+
+
+### Host integration (a framework's own sanitizer)
+
+A framework that has its own sanitizer, Trusted Types policy and markup type (Nutin's `html```/`raw()`) can have this library use them instead of its own: content given to `h()`, `notify()`, `showNotificationBanner()`, `confirmDialog()`… then goes through the framework's rules, and the library's sanitizer and `a11y-elements` policy aren't bundled.
+
+Everything that turns markup into nodes goes through one module, `a11y-elements/core/host` (`dist/core/host.js`). A host replaces it at build time with a module that has the same exports, for example with a bundler alias. Inside the package it's imported as `./host.js` / `../../core/host.js`, so the alias must match the resolved file, not only the `a11y-elements/core/host` specifier. Its path and its exports change only in a major version.
+
+| Export | What a replacement must do |
+| --- | --- |
+| `raw(markup)` | Return markup that `isRaw()` recognizes and `rawNodes()` sanitizes. |
+| `trustedRaw(markup)` | Return markup that `isRaw()` recognizes. The default inserts it as is. A host may still sanitize it (Nutin does), as long as it keeps the `id`/`name` values `raw()` drops. |
+| `isRaw(value)` | `true` for its own markup type, for `raw()`/`trustedRaw()` values, and for those of other copies of this library (the brand below). `false` for anything else, plain `{ __html }` objects included. |
+| `rawNodes(value, parent)` | The value's nodes, parsed with an element like `parent` as context (`<tr>` under a `<tbody>`, SVG under an `<svg>`), detached, `parent` untouched. `raw()` content is sanitized: no `<script>`, `<style>`, `<link>`, `<base>`, `<meta>`, `<noscript>`, event handlers, `srcdoc`, `javascript:` URLs, `data:` frame sources, SVG animations of URL attributes, or `id`/`name` values that shadow a `document` or `<form>` built-in. |
+
+Values made by `raw()`/`trustedRaw()` carry a brand shared by every copy of the library, so markup made by one copy (a `dist/browser` bundle, a widget) is recognized by another: `Symbol.for('a11y-elements/raw')` is `true`, `Symbol.for('a11y-elements/raw-source')` holds the markup as given, `Symbol.for('a11y-elements/raw-trusted')` is `true` for `trustedRaw()`, and `Symbol.for('a11y-elements/raw-trusted-html')` holds the `TrustedHTML` given to `trustedRaw()`, if any. These names change only in a major version.
+
+**Types.** The content parameters take `Markup`: `raw()`'s `Raw`, plus every type a host adds to the `HostMarkup` interface by declaration merging. A host's adapter declares its markup type there, so the host's markup typechecks as content:
+
+```ts
+declare module 'a11y-elements/core/host' {
+  interface HostMarkup { nutin: SafeHtml } // the property name doesn't matter
+}
+```
+
+`raw()` and `trustedRaw()` are typed as returning `Markup` too: `Raw` alone without a host, and `Raw` or the host's type with one, which is what they return there. So under a host, read their string form with `String()`, not `.__html`, or use the host's own `raw()`.
+
+The alias swaps code only: types still come from this package. Check the adapter against the contract's types (`satisfies typeof import('a11y-elements/core/host')`, with `import type` so the alias can't point it at itself).
+
+**Contract tests.** `a11y-elements/core/host-contract` checks a replacement against everything above. It takes your test runner's globals, imports nothing itself (it loads in plain Node), and uses only `toBe`, `toEqual`, `toContain`, `toBeTruthy`, `toBeFalsy` and `.not`. It needs a DOM (jsdom, happy-dom…) when the tests run:
+
+```js
+import { runHostContract } from 'a11y-elements/core/host-contract';
+import * as host from './a11y-host.js';
+
+runHostContract(host, { describe, it, expect }, { trustedRawSanitized: true }); // the option: a host that sanitizes trustedRaw()
+```
 
 ## Accessibility components
 
@@ -1302,6 +1340,7 @@ Turns your own nested lists into the WAI-ARIA Tree View pattern. Items are the `
 * Sets `role="tree"` on the list holding the first-level items, `role="treeitem"` on items and `role="group"` on groups.
 * Computes `aria-level`, `aria-setsize` and `aria-posinset` from the nesting.
 * Names each item by its label (`aria-labelledby`, id generated when missing), not by the text of its whole subtree.
+* A label can hold several inline elements (`<span>key</span>: <span>value</span>`): the stylesheet keeps the row a block, so the name reads like the visible text. Keep the label's children inline: a flex, grid or block child gets a space around it in the accessible name ("key : value").
 * A parent is an item with children, or one marked `data-tree-parent` whose children aren't rendered yet. Only parents get `aria-expanded`, and a closed parent's group is `hidden`. `data-tree-expanded` makes an item start open.
 * The toggle gets `aria-hidden="true"`, plus `tabindex="-1"` when it's focusable, so it's neither announced nor a Tab stop. Clicking it opens or closes the item.
 * There's one Tab stop (roving `tabindex`):
@@ -1321,9 +1360,33 @@ Turns your own nested lists into the WAI-ARIA Tree View pattern. Items are the `
   * Each toggle is announced ("Apple selected", "Apple deselected"), because VoiceOver doesn't read a focused item's changed `aria-selected`. After a range or select all, the new count is announced ("4 selected").
   * The selection is kept by key, so items stay selected through re-renders, in closed groups, and when a lazy tree removes and later re-renders them. `data-tree-selected` on an item selects it initially (read once per key, like `data-tree-expanded`).
 * Focus and open state follow each item's key (`data-tree-item="key"`), so they survive re-rendering items with the same keys. When the focused item disappears, or ends up in a closed group, focus goes to its nearest visible ancestor.
+* A long label wraps under its toggle.
 * Works inside an open shadow root. Items inside a nested `<a11y-tree>` belong to it.
 * No interactive content inside items: keys pressed there are left to it, but the tree's keyboard model doesn't reach it.
 * When users often clear large selections, put a "Clear selection" button outside the tree (items can't hold one): set `tree.selectedKeys = []` and `announce()` the result, since setting it fires no event.
+
+**Testing with axe.** axe reports `label-content-name-mismatch` (WCAG 2.5.3, "Text inside the element is not included in the accessible name") on every open parent. It's a false positive for this pattern: an open item's subtree includes its children's labels, while its name is its own label only, as the Tree View pattern requires. axe checks the rule only on items with `aria-labelledby` or `aria-label`, so no markup avoids it except naming each parent by its whole subtree, which is the bug the label prevents. Leaves and closed parents pass.
+
+Don't turn the rule off: filter out just these reports, open tree items named by their own label, so it still catches real mismatches elsewhere. With `@axe-core/playwright`:
+
+```js
+const { violations } = await new AxeBuilder({ page }).analyze();
+const isOpenTreeItemNamedByLabel = (target) =>
+  page.evaluate((path) => {
+    let root = document, el = null;
+    for (const selector of path) { el = root?.querySelector(selector); root = el?.shadowRoot; } // axe's path crosses shadow roots
+    const label = el?.querySelector(':scope > [data-tree-label]');
+    return !!el?.matches('[role="treeitem"][aria-expanded="true"]') && !!label?.textContent.trim() && el.getAttribute('aria-labelledby') === label.id;
+  }, target);
+
+const real = [];
+for (const v of violations) {
+  const nodes = [];
+  for (const n of v.nodes) if (v.id !== 'label-content-name-mismatch' || !(await isOpenTreeItemNamedByLabel(n.target))) nodes.push(n);
+  if (nodes.length) real.push({ ...v, nodes });
+}
+expect(real).toEqual([]);
+```
 
 **Lazy children.** Render a parent's children when it opens. `onToggle` and `a11y-tree-toggle` fire on every open/close, whether from the user or the API:
 
@@ -1515,7 +1578,7 @@ They also share:
 
 They are positioned next to an anchor. They flip to the opposite side when there isn't room, and close on a click outside or Escape.
 
-The anchor is looked up by `id` whenever it changes: when your framework re-renders it as a new element with the same `id`, when it's added after the overlay, or when an element gets that `id` later, listeners and ARIA (`aria-describedby`, `aria-expanded`…) move to the new one.
+The anchor is looked up by `id` in the document (in its own shadow root for an in-place `<a11y-tooltip portal="none">`), again whenever it changes: when your framework re-renders it as a new element with the same `id`, when it's added after the overlay, or when an element gets that `id` later, listeners and ARIA (`aria-describedby`, `aria-expanded`…) move to the new one.
 
 | Name | Kind | Default | Description |
 | --- | --- | --- | --- |
@@ -2052,7 +2115,7 @@ notify(h('span', null, 'Saved. ', h('a', { href: '/files' }, 'View files'))); //
 
 It's a page region, not an open/close overlay: it fires no open/close events and `dismissAllOverlays()` leaves it alone, so toasts outlive a SPA navigation while the region stays in the page. Call `dismissAll()` to clear them. Removing the region from the document (e.g. with `removeOverlaysWithin()`) drops its toasts, queued ones included, and cancels their timers; re-adding it starts empty. A toast enqueued while the region is detached waits until it's back in the page. Like every overlay it moves itself to `<body>`; see [Overlays in a framework](#overlays-in-a-framework) for `removeOverlaysWithin()`.
 
-A `message` is text: a string is inserted as text, never parsed. A DOM node (e.g. built with `h()` from `a11y-elements/core`) is inserted as is. For markup, pass `raw(markup)` from `a11y-elements/core`. It's sanitized against script injection (no scripts, `<style>`, event handlers or `javascript:` URLs). It also drops an `id` or `name` that would shadow a built-in of `document` or of a `<form>` (DOM clobbering: `name="createElement"`, `name="action"`, `id="body"`, …), or a name a form or image on the page already has. That's a basic XSS filter, not a full sanitizer like DOMPurify: forms, links, images and `style` attributes still pass, so untrusted markup can still look like your UI (phishing). Pass user data as text, or run it through DOMPurify first. `trustedRaw(markup)` skips that, for markup you wrote yourself. The same goes for `<a11y-notification-banner>`.
+A `message` is text: a string is inserted as text, never parsed. A DOM node (e.g. built with `h()` from `a11y-elements/core`) is inserted as is. For markup, pass `raw(markup)` from `a11y-elements/core`. It's sanitized against script injection (no scripts, `<style>`, event handlers or `javascript:` URLs). It also drops an `id` or `name` that would shadow a built-in of `document` or of a `<form>` (DOM clobbering: `name="createElement"`, `name="action"`, `id="body"`, …), or a name a form or image on the page already has. That's a basic XSS filter, not a full sanitizer like DOMPurify: forms, links, images and `style` attributes still pass, so untrusted markup can still look like your UI (phishing). Pass user data as text, or run it through DOMPurify first. `trustedRaw(markup)` skips that, for markup you wrote yourself. A framework that [replaces the library's sanitizer](#host-integration-a-frameworks-own-sanitizer) may still sanitize it (Nutin does, keeping its `id`/`name` values). The same goes for `<a11y-notification-banner>`.
 
 `notify()` options (method and convenience export):
 
@@ -2114,8 +2177,35 @@ Pressing the anchor hides it, and hover doesn't bring it back until the pointer 
 <a11y-tooltip anchor="save-btn" placement="top" show-delay="500">Saves your changes</a11y-tooltip>
 ```
 
+An anchor with `aria-disabled="true"` stays focusable, so its tooltip opens on hover and keyboard focus too: use it to say why the action is unavailable and what to do. A `disabled` button can't be focused or hovered reliably, so it can't show a tooltip.
+
+An empty tooltip (no text, or whitespace only) is off: it never opens and doesn't describe its anchor. Give it text and it does both; empty it and it closes. A widget can keep one tooltip per button and empty it once the button is usable.
+
+**In place (`portal="none"`), for widgets and shadow roots.** By default the tooltip moves to `document.body`, out of a widget's tags and out of a shadow root. There, a widget's scoped CSS doesn't reach it, and `aria-describedby` can't point across the shadow boundary. With `portal="none"` it stays where it's written:
+
+* It shows in the top layer with the Popover API (`popover="manual"`): not clipped by an `overflow` ancestor, above everything, without moving in the DOM. Where the Popover API is missing, it's `position: fixed` in place, which an ancestor with a `transform`, `filter` or `contain` would clip.
+* `anchor` is looked up in the tooltip's own root (its shadow root, else the document), so the anchor and its `aria-describedby` are in the same tree. The anchor's other `aria-describedby` ids are kept.
+* So a tooltip in a shadow root can only describe an anchor in that same shadow root. `aria-describedby` can't point across a shadow boundary: an anchor on the host page, or in an outer shadow root, isn't found by `anchor="id"`. Setting `anchorElement` to it positions the tooltip, but screen readers don't get the description. Put the tooltip next to its anchor, in the same root.
+* It follows scrolling, including inside a shadow root's scroll containers, and resizing.
+* Style it with `css/tooltip.css`, adopted in the shadow root or compiled under the widget's tag (see [Scoped hosts](#scoped-hosts-widgets-shadow-roots)).
+* Set `portal` before the element is connected: it's read when it connects and when it opens.
+
+```html
+<button id="copy" aria-disabled="true" aria-describedby="selection">Copy value</button>
+<a11y-tooltip anchor="copy" portal="none">Select an item first.</a11y-tooltip>
+```
+
+Custom elements are first-wins: if the page already defined `<a11y-tooltip>` from an older copy of the library (before 1.5), that copy ignores `portal="none"` and moves to `<body>`. Check before relying on it, and keep a hidden `aria-describedby` text otherwise:
+
+```js
+if (customElements.get('a11y-tooltip')?.supportsInPlace) { /* render the in-place tooltips */ }
+```
+
 | Name | Kind | Default | Description |
 | --- | --- | --- | --- |
+| `portal` | attribute | — | `none`: stays where it's written, shown in the top layer (see above). |
+| `isEmpty` | property (read-only) | — | `true` when it has no text: it neither opens nor describes its anchor. |
+| `TooltipElement.supportsInPlace` | static property | `true` | This copy handles `portal="none"`. |
 | `show-delay` | attribute / property (read-only) | `300` | Delay before showing, in ms. |
 | `hide-delay` | attribute / property (read-only) | `100` | Delay before hiding once pointer/focus leaves, in ms. |
 | `dispose()` | method | — | Detaches from the anchor for good (`close()` only hides it). |

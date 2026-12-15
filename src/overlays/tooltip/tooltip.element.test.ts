@@ -412,6 +412,7 @@ describe('a11y-tooltip — anchor replaced or added later', () => {
   it('also binds when an element gets the id later', async () => {
     const el = document.createElement('a11y-tooltip') as any;
     el.setAttribute('anchor', 'renamed');
+    el.textContent = 'Renamed';
     document.body.appendChild(el);
     anchor.id = 'renamed';
     await settle();
@@ -424,5 +425,202 @@ describe('a11y-tooltip — anchor replaced or added later', () => {
     const next = replaceAnchor();
     await settle();
     expect(next.hasAttribute('aria-describedby')).toBe(false);
+  });
+});
+
+describe('a11y-tooltip — empty means off', () => {
+  const settle = () => Promise.resolve(); // MutationObserver callbacks run in a microtask
+
+  function mountEmpty(): any {
+    const el = document.createElement('a11y-tooltip') as any;
+    el.setAttribute('anchor', 'trigger');
+    document.body.appendChild(el);
+    return el;
+  }
+
+  it('neither describes the anchor nor opens', () => {
+    const el = mountEmpty();
+    expect(anchor.hasAttribute('aria-describedby')).toBe(false);
+    pointer(anchor, 'pointerenter');
+    vi.advanceTimersByTime(300);
+    expect(el.open).toBe(false);
+    el.open = true;
+    expect(el.open).toBe(false);
+    expect(document.querySelector('.a11y-tooltip-wrapper')).toBeNull();
+  });
+
+  it('whitespace only counts as empty', () => {
+    const el = mountEmpty();
+    el.textContent = '  \n ';
+    el.open = true;
+    expect(el.open).toBe(false);
+  });
+
+  it('getting text describes the anchor and lets it open', async () => {
+    anchor.setAttribute('aria-describedby', 'status');
+    const el = mountEmpty();
+    el.textContent = 'Type or paste JSON first.';
+    await settle();
+    expect(anchor.getAttribute('aria-describedby')).toBe(`status ${el.id}`);
+    pointer(anchor, 'pointerenter');
+    vi.advanceTimersByTime(300);
+    expect(el.open).toBe(true);
+  });
+
+  it('losing its text closes it and stops describing, keeping the other tokens', async () => {
+    anchor.setAttribute('aria-describedby', 'status');
+    const el = mount();
+    el.open = true;
+    expect(el.open).toBe(true);
+    el.textContent = '';
+    await settle();
+    expect(el.open).toBe(false);
+    expect(anchor.getAttribute('aria-describedby')).toBe('status');
+  });
+});
+
+describe('a11y-tooltip — aria-disabled anchor', () => {
+  it('opens on hover and keyboard focus, and a press closes it', () => {
+    anchor.setAttribute('aria-disabled', 'true');
+    const el = mount();
+    pointer(anchor, 'pointerenter');
+    vi.advanceTimersByTime(300);
+    expect(el.open).toBe(true);
+    pointer(anchor, 'pointerdown');
+    expect(el.open).toBe(false);
+    pointer(anchor, 'pointerleave');
+    vi.advanceTimersByTime(100);
+    keyboardFocus(anchor);
+    vi.advanceTimersByTime(300);
+    expect(el.open).toBe(true);
+  });
+});
+
+describe('a11y-tooltip — portal="none" (in place)', () => {
+  function mountInPlace(parent: ParentNode, anchorId = 'trigger'): any {
+    const el = document.createElement('a11y-tooltip') as any;
+    el.setAttribute('anchor', anchorId);
+    el.setAttribute('portal', 'none');
+    el.textContent = 'Explains why';
+    parent.append(el);
+    return el;
+  }
+
+  it('says it supports it', () => {
+    expect((customElements.get('a11y-tooltip') as any).supportsInPlace).toBe(true);
+  });
+
+  it('stays where it is written, opens in a wrapper there, and goes back on close', () => {
+    const host = document.body.appendChild(document.createElement('section'));
+    const before = host.appendChild(document.createElement('span'));
+    const el = mountInPlace(host);
+    host.append(document.createElement('i'));
+    expect(el.parentNode).toBe(host);
+    el.open = true;
+    const wrapper = el.parentElement as HTMLElement;
+    expect(wrapper.classList.contains('a11y-tooltip-wrapper')).toBe(true);
+    expect(wrapper.parentNode).toBe(host);
+    expect(wrapper.previousSibling).toBe(before);
+    expect(wrapper.getAttribute('role')).toBe('tooltip');
+    el.close();
+    vi.runAllTimers();
+    expect(el.parentNode).toBe(host);
+    expect(el.previousSibling).toBe(before);
+    expect(host.querySelector('.a11y-tooltip-wrapper')).toBeNull();
+  });
+
+  it('is shown in the top layer when the Popover API exists', () => {
+    const show = vi.fn();
+    (HTMLElement.prototype as any).showPopover = show;
+    try {
+      const el = mountInPlace(document.body.appendChild(document.createElement('div')));
+      el.open = true;
+      const wrapper = el.parentElement as HTMLElement;
+      expect(wrapper.getAttribute('popover')).toBe('manual');
+      expect(show).toHaveBeenCalledTimes(1);
+      expect(show.mock.contexts[0]).toBe(wrapper);
+    } finally {
+      delete (HTMLElement.prototype as any).showPopover;
+    }
+  });
+
+  it('without it, stays position: fixed in place (no popover attribute)', () => {
+    const el = mountInPlace(document.body.appendChild(document.createElement('div')));
+    el.open = true;
+    expect(el.parentElement.hasAttribute('popover')).toBe(false);
+  });
+
+  it('the default mode still moves to <body>', () => {
+    const host = document.body.appendChild(document.createElement('section'));
+    const el = document.createElement('a11y-tooltip') as any;
+    el.setAttribute('anchor', 'trigger');
+    el.textContent = 'Text';
+    host.append(el);
+    expect(el.parentNode).toBe(document.body);
+    el.open = true;
+    expect(el.parentElement.parentNode).toBe(document.body);
+  });
+
+  describe('in a shadow root', () => {
+    let root: ShadowRoot;
+    let inner: HTMLButtonElement;
+
+    beforeEach(() => {
+      const host = document.body.appendChild(document.createElement('div'));
+      root = host.attachShadow({ mode: 'open' });
+      inner = document.createElement('button');
+      inner.id = 'inner';
+      inner.setAttribute('aria-describedby', 'selected-none');
+      root.append(inner);
+    });
+
+    it('finds its anchor in its own root and adds to its aria-describedby', () => {
+      const el = mountInPlace(root, 'inner');
+      expect(el.getRootNode()).toBe(root);
+      expect(inner.getAttribute('aria-describedby')).toBe(`selected-none ${el.id}`);
+      pointer(inner, 'pointerenter');
+      vi.advanceTimersByTime(300);
+      expect(el.open).toBe(true);
+      expect(el.parentElement.parentNode).toBe(root);
+    });
+
+    it('ignores an element with the same id in the document', () => {
+      anchor.id = 'inner';
+      const el = mountInPlace(root, 'inner');
+      expect(anchor.hasAttribute('aria-describedby')).toBe(false);
+      expect(inner.getAttribute('aria-describedby')).toContain(el.id);
+    });
+
+    it('follows an anchor added to the shadow root later', async () => {
+      const el = mountInPlace(root, 'later');
+      const later = document.createElement('button');
+      later.id = 'later';
+      root.append(later);
+      await Promise.resolve();
+      expect(later.getAttribute('aria-describedby')).toBe(el.id);
+    });
+
+    it('in a detached fragment (not a shadow root), still looks its anchor up in the document', () => {
+      const fragment = document.createDocumentFragment();
+      const decoy = fragment.appendChild(document.createElement('button'));
+      decoy.id = 'trigger';
+      const el = document.createElement('a11y-tooltip') as any;
+      el.setAttribute('anchor', 'trigger');
+      el.setAttribute('portal', 'none');
+      fragment.append(el);
+      expect(el.getRootNode()).toBe(fragment);
+      expect(el.anchorElement).toBe(anchor);
+    });
+
+    it('a click inside the tooltip is not an outside click', () => {
+      const el = mountInPlace(root, 'inner');
+      el.open = true;
+      vi.advanceTimersByTime(0); // the outside-click listener is added after a tick
+      const link = el.appendChild(document.createElement('a'));
+      link.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true }));
+      expect(el.open).toBe(true);
+      document.body.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true }));
+      expect(el.open).toBe(false);
+    });
   });
 });

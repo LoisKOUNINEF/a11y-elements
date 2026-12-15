@@ -82,7 +82,8 @@ describe('per-element stylesheets (src/css)', () => {
         }
       });
 
-      if (family === 'components') {
+      // The tooltip can stay in a widget (portal="none"): its file must be as safe there.
+      if (family === 'components' || name === 'tooltip') {
         it('is safe for a scoped host: no @keyframes, :root, html, body, :host or @import', () => {
           const css = stripComments(inlined(hasKeyframes ? `${name}.no-keyframes.css` : barrel));
           expect(css).not.toMatch(/@keyframes|@import|:root|:host|(^|[\s,}>+~(])(html|body)\b/);

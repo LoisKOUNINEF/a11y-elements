@@ -108,6 +108,16 @@ export abstract class A11yBaseElement extends HTMLElement {
     }
   }
 
+  /** `_moveSelfTo()`, but just before `sibling` instead of last in its parent. */
+  protected _moveSelfBefore(sibling: ChildNode): void {
+    this._movingSelf = true;
+    try {
+      sibling.before(this);
+    } finally {
+      this._movingSelf = false;
+    }
+  }
+
   /**
    * Runs `callback` once the document has been parsed: now if it already has, else on
    * `DOMContentLoaded`. For work that needs content authored after this element, when it's

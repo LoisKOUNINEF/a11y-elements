@@ -56,6 +56,29 @@ function scaleOf(transform: string | undefined): [number, number] {
   return [usable(x), usable(y)];
 }
 
+/** Wrappers inserted where their overlay was written, which goes back there on hide. */
+const inPlaceWrappers = new WeakSet<HTMLElement>();
+
+/** Shows `el` in the top layer (`popover="manual"`), where the Popover API exists: no clipping, no z-index. */
+function showInTopLayer(el: HTMLElement): void {
+  if (typeof el.showPopover !== 'function') return;
+  el.setAttribute('popover', 'manual');
+  try {
+    el.showPopover();
+  } catch {
+    el.removeAttribute('popover'); // not shown (e.g. an older engine's restriction): stays position: fixed in place
+  }
+}
+
+/** Every shadow root `node` is in, innermost first: the document's own listeners never hear their scroll events. */
+function shadowRootsAround(node: Node): Node[] {
+  const roots: Node[] = [];
+  for (let root = node.getRootNode(); root.nodeType === 11 && 'host' in root; root = (root as ShadowRoot).host.getRootNode()) {
+    roots.push(root);
+  }
+  return roots;
+}
+
 export abstract class A11yAnchoredOverlayElement extends A11yOverlayElement {
   static override get observedAttributes(): string[] {
     return ['open', 'anchor', 'placement', 'offset'];
@@ -76,12 +99,42 @@ export abstract class A11yAnchoredOverlayElement extends A11yOverlayElement {
   private _resizeObserver: ResizeObserver | null = null;
   private _pendingHide: (() => void) | null = null;
   private _cancelHideWait: (() => void) | null = null;
+  /** The shadow roots whose scrolling moves the anchor: scroll events don't leave a shadow root. */
+  private _scrollRoots: Node[] = [];
 
-  /** The element to anchor to: an explicit `.anchorElement` property, or the `anchor="<id>"` attribute. */
+  /**
+   * Shown where it's written instead of on `<body>` (see `portalsToBody()`): the wrapper is
+   * inserted in its place and shown in the top layer with the Popover API, or `position: fixed`
+   * in place without it. False here; `<a11y-tooltip portal="none">` turns it on.
+   */
+  protected get inPlace(): boolean {
+    return false;
+  }
+
+  protected override portalsToBody(): boolean {
+    return !this.inPlace;
+  }
+
+  /**
+   * The shadow root this element is in, if any: ids are looked up there, not in the document.
+   * Only a real shadow root (it has a `host`): a detached fragment (a `<template>` clone, a
+   * fragment built before insertion) is not a scope, and the document is searched as before.
+   */
+  private _shadowScope(): ShadowRoot | null {
+    const root = this.getRootNode();
+    return root !== this && root.nodeType === 11 /* DOCUMENT_FRAGMENT_NODE */ && 'host' in root ? (root as ShadowRoot) : null;
+  }
+
+  /**
+   * The element to anchor to: an explicit `.anchorElement` property, or the `anchor="<id>"`
+   * attribute, looked up in this element's shadow root when it's in one, else in the document.
+   */
   get anchorElement(): HTMLElement | null {
     if (this._anchorEl) return this._anchorEl;
     const id = this.getAttribute('anchor');
-    return id ? doc.getElementById(id) : null;
+    if (!id) return null;
+    const scope = this._shadowScope();
+    return scope ? scope.getElementById(id) : doc.getElementById(id);
   }
 
   set anchorElement(el: HTMLElement | null) {
@@ -95,6 +148,7 @@ export abstract class A11yAnchoredOverlayElement extends A11yOverlayElement {
     resolve: () => this.anchorElement,
     bind: (el) => this.bindAnchor(el),
     unbind: (el) => this.unbindAnchor(el),
+    scope: () => this._shadowScope(),
   });
 
   /** The anchor element currently wired (see `bindAnchor()`). */
@@ -215,10 +269,17 @@ export abstract class A11yAnchoredOverlayElement extends A11yOverlayElement {
 
     const wrapper = this.createWrapper();
     this._markNesting(wrapper);
-    doc.body.appendChild(wrapper);
+    const inPlace = this.inPlace && !!this.parentNode;
+    if (inPlace) {
+      this.before(wrapper);
+      inPlaceWrappers.add(wrapper);
+    } else {
+      doc.body.appendChild(wrapper);
+    }
     this.classList.add(this.getContentClass());
     this._moveSelfTo(wrapper); // see A11yOverlayElement's class doc on why this isn't a raw appendChild
     this._wrapper = wrapper;
+    if (inPlace) showInTopLayer(wrapper);
 
     this.updatePosition();
     this._bindDismissListeners(wrapper);
@@ -260,7 +321,7 @@ export abstract class A11yAnchoredOverlayElement extends A11yOverlayElement {
       this.classList.remove(this.getContentClass());
       // Detach from the wrapper before it's removed — unless the consumer is
       // removing this element from the document, which must stay removed.
-      if (!this._detaching) this._moveSelfTo(doc.body);
+      if (!this._detaching) this._leaveWrapper(wrapper);
       wrapper.remove();
       this._onHidden();
     };
@@ -290,9 +351,15 @@ export abstract class A11yAnchoredOverlayElement extends A11yOverlayElement {
 
   private _teardownChrome(): void {
     this._unbindActiveListeners();
-    this._moveSelfTo(doc.body);
+    if (this._wrapper) this._leaveWrapper(this._wrapper);
     this._wrapper?.remove();
     this._wrapper = null;
+  }
+
+  /** Moves out of `wrapper`: back to where it was written when shown in place, else to `<body>`. */
+  private _leaveWrapper(wrapper: HTMLElement): void {
+    if (inPlaceWrappers.has(wrapper) && wrapper.parentNode) this._moveSelfBefore(wrapper);
+    else this._moveSelfTo(doc.body);
   }
 
   protected _focusTrapOptions(): IFocusTrapOptions {
@@ -378,7 +445,10 @@ export abstract class A11yAnchoredOverlayElement extends A11yOverlayElement {
   private _bindDismissListeners(wrapper: HTMLElement): void {
     this._boundOutsideClick = (e: MouseEvent): void => {
       const target = e.target as Node;
-      if (wrapper.contains(target) || this.anchorElement?.contains(target)) return;
+      // The path, not the target: from inside a shadow root, the target is the shadow host.
+      const path = e.composedPath();
+      const anchor = this.anchorElement;
+      if (path.includes(wrapper) || (anchor && path.includes(anchor)) || wrapper.contains(target) || anchor?.contains(target)) return;
       if (isInsideOverlayOpenedAfter(this, target)) return; // e.g. a dropdown opened from inside this popover
       this.close('outside-click');
     };
@@ -434,6 +504,8 @@ export abstract class A11yAnchoredOverlayElement extends A11yOverlayElement {
     this._boundReposition = () => this.updatePosition();
     window.addEventListener('scroll', this._boundReposition, true);
     window.addEventListener('resize', this._boundReposition);
+    this._scrollRoots = shadowRootsAround(this.anchorElement ?? this);
+    for (const root of this._scrollRoots) root.addEventListener('scroll', this._boundReposition, true);
 
     if (typeof ResizeObserver !== 'undefined') {
       this._resizeObserver = new ResizeObserver(this._boundReposition);
@@ -446,6 +518,8 @@ export abstract class A11yAnchoredOverlayElement extends A11yOverlayElement {
     if (this._boundReposition) {
       window.removeEventListener('scroll', this._boundReposition, true);
       window.removeEventListener('resize', this._boundReposition);
+      for (const root of this._scrollRoots) root.removeEventListener('scroll', this._boundReposition, true);
+      this._scrollRoots = [];
       this._boundReposition = null;
     }
     this._resizeObserver?.disconnect();

@@ -10,6 +10,19 @@
     transform var(--a11y-anchored-overlay-transition-duration, 0.15s) ease;
 }
 
+/* Shown in place, in the top layer (<a11y-tooltip portal="none">): drop the
+   browser's own [popover] box (centered by margin: auto and inset: 0, with a
+   border and padding), so it looks like the portaled one. Its Canvas colors
+   are already replaced by the overlay's own rules, which win over the
+   browser's whatever their specificity. */
+.a11y-anchored-overlay-wrapper[popover] {
+  inset: auto;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  overflow: visible;
+}
+
 .a11y-anchored-overlay-wrapper.a11y-is-open {
   opacity: 1;
   transform: scale(1);

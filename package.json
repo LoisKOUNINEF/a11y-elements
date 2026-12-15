@@ -1,6 +1,6 @@
 {
   "name": "a11y-elements",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Framework-agnostic accessibility Custom Elements (Web Components) — behavior, not a themed UI kit.",
   "type": "module",
   "license": "MIT",
@@ -34,6 +34,16 @@
       "types": "./dist/core/index.d.ts",
       "import": "./dist/core/index.js",
       "default": "./dist/core/index.js"
+    },
+    "./core/host": {
+      "types": "./dist/core/host.d.ts",
+      "import": "./dist/core/host.js",
+      "default": "./dist/core/host.js"
+    },
+    "./core/host-contract": {
+      "types": "./dist/core/host-contract.d.ts",
+      "import": "./dist/core/host-contract.js",
+      "default": "./dist/core/host-contract.js"
     },
     "./all": {
       "types": "./dist/all.d.ts",
@@ -92,6 +102,7 @@
     "dist"
   ],
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "^1.64.1",
     "@types/node": "^22.10.2",
     "@vitest/coverage-v8": "^2.1.9",

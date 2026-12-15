@@ -160,6 +160,7 @@ Without Trusted Types nothing changes. With them:
 * **The `a11y-elements` policy only covers `raw()`.** It is created the first time `raw()` markup is parsed. It passes that markup through unchanged: the markup is parsed into the inert document behind a `<template>` (nothing loads or runs there), then sanitized as nodes before anything reaches the page. The policy is private to the library, so no other script can use it. The library never creates a `default` policy.
 * **`trustedRaw()` needs a `TrustedHTML`.** Its markup is inserted unsanitized, so it doesn't go through the library's policy: pass it a value made by your own policy, e.g. `trustedRaw(myPolicy.createHTML(markup))`. A plain string is rejected by the browser when the content is inserted.
 * **`String(raw(…))` and `.__html` are strings.** If you assign them to `innerHTML` yourself, that's your own sink, and it needs your own policy.
+* **Under a framework that [replaces the library's sanitizer](#host-integration-a-frameworks-own-sanitizer)** (Nutin), the framework's policy is used instead, and `a11y-elements` needn't be listed.
 * **Loading two copies of the library** (two versions, or `dist/core` alongside `dist/browser`) makes two policies with the same name. The second copy to render logs a warning and its content is rejected, unless the CSP allows duplicates: `trusted-types a11y-elements 'allow-duplicates'`. One `dist/browser` load is a single copy: its elements share one chunk.
 * `h()` sets attributes with `setAttribute()`, so `h('script', { src })` is a Trusted Types sink of yours, and the browser rejects it without a `TrustedScriptURL`.
 
@@ -247,6 +248,43 @@ setStrings({
 * An instance attribute wins over `setStrings()`, which wins over the default. Keys you leave out keep their current value.
 * Elements already on the page update right away, so calling it again on a language switch is enough.
 * `resetStrings()` restores the English defaults.
+
+
+### Host integration (a framework's own sanitizer)
+
+A framework that has its own sanitizer, Trusted Types policy and markup type (Nutin's `html```/`raw()`) can have this library use them instead of its own: content given to `h()`, `notify()`, `showNotificationBanner()`, `confirmDialog()`… then goes through the framework's rules, and the library's sanitizer and `a11y-elements` policy aren't bundled.
+
+Everything that turns markup into nodes goes through one module, `a11y-elements/core/host` (`dist/core/host.js`). A host replaces it at build time with a module that has the same exports, for example with a bundler alias. Inside the package it's imported as `./host.js` / `../../core/host.js`, so the alias must match the resolved file, not only the `a11y-elements/core/host` specifier. Its path and its exports change only in a major version.
+
+| Export | What a replacement must do |
+| --- | --- |
+| `raw(markup)` | Return markup that `isRaw()` recognizes and `rawNodes()` sanitizes. |
+| `trustedRaw(markup)` | Return markup that `isRaw()` recognizes. The default inserts it as is. A host may still sanitize it (Nutin does), as long as it keeps the `id`/`name` values `raw()` drops. |
+| `isRaw(value)` | `true` for its own markup type, for `raw()`/`trustedRaw()` values, and for those of other copies of this library (the brand below). `false` for anything else, plain `{ __html }` objects included. |
+| `rawNodes(value, parent)` | The value's nodes, parsed with an element like `parent` as context (`<tr>` under a `<tbody>`, SVG under an `<svg>`), detached, `parent` untouched. `raw()` content is sanitized: no `<script>`, `<style>`, `<link>`, `<base>`, `<meta>`, `<noscript>`, event handlers, `srcdoc`, `javascript:` URLs, `data:` frame sources, SVG animations of URL attributes, or `id`/`name` values that shadow a `document` or `<form>` built-in. |
+
+Values made by `raw()`/`trustedRaw()` carry a brand shared by every copy of the library, so markup made by one copy (a `dist/browser` bundle, a widget) is recognized by another: `Symbol.for('a11y-elements/raw')` is `true`, `Symbol.for('a11y-elements/raw-source')` holds the markup as given, `Symbol.for('a11y-elements/raw-trusted')` is `true` for `trustedRaw()`, and `Symbol.for('a11y-elements/raw-trusted-html')` holds the `TrustedHTML` given to `trustedRaw()`, if any. These names change only in a major version.
+
+**Types.** The content parameters take `Markup`: `raw()`'s `Raw`, plus every type a host adds to the `HostMarkup` interface by declaration merging. A host's adapter declares its markup type there, so the host's markup typechecks as content:
+
+```ts
+declare module 'a11y-elements/core/host' {
+  interface HostMarkup { nutin: SafeHtml } // the property name doesn't matter
+}
+```
+
+`raw()` and `trustedRaw()` are typed as returning `Markup` too: `Raw` alone without a host, and `Raw` or the host's type with one, which is what they return there. So under a host, read their string form with `String()`, not `.__html`, or use the host's own `raw()`.
+
+The alias swaps code only: types still come from this package. Check the adapter against the contract's types (`satisfies typeof import('a11y-elements/core/host')`, with `import type` so the alias can't point it at itself).
+
+**Contract tests.** `a11y-elements/core/host-contract` checks a replacement against everything above. It takes your test runner's globals, imports nothing itself (it loads in plain Node), and uses only `toBe`, `toEqual`, `toContain`, `toBeTruthy`, `toBeFalsy` and `.not`. It needs a DOM (jsdom, happy-dom…) when the tests run:
+
+```js
+import { runHostContract } from 'a11y-elements/core/host-contract';
+import * as host from './a11y-host.js';
+
+runHostContract(host, { describe, it, expect }, { trustedRawSanitized: true }); // the option: a host that sanitizes trustedRaw()
+```
 
 ## Accessibility components
 
@@ -2077,7 +2115,7 @@ notify(h('span', null, 'Saved. ', h('a', { href: '/files' }, 'View files'))); //
 
 It's a page region, not an open/close overlay: it fires no open/close events and `dismissAllOverlays()` leaves it alone, so toasts outlive a SPA navigation while the region stays in the page. Call `dismissAll()` to clear them. Removing the region from the document (e.g. with `removeOverlaysWithin()`) drops its toasts, queued ones included, and cancels their timers; re-adding it starts empty. A toast enqueued while the region is detached waits until it's back in the page. Like every overlay it moves itself to `<body>`; see [Overlays in a framework](#overlays-in-a-framework) for `removeOverlaysWithin()`.
 
-A `message` is text: a string is inserted as text, never parsed. A DOM node (e.g. built with `h()` from `a11y-elements/core`) is inserted as is. For markup, pass `raw(markup)` from `a11y-elements/core`. It's sanitized against script injection (no scripts, `<style>`, event handlers or `javascript:` URLs). It also drops an `id` or `name` that would shadow a built-in of `document` or of a `<form>` (DOM clobbering: `name="createElement"`, `name="action"`, `id="body"`, …), or a name a form or image on the page already has. That's a basic XSS filter, not a full sanitizer like DOMPurify: forms, links, images and `style` attributes still pass, so untrusted markup can still look like your UI (phishing). Pass user data as text, or run it through DOMPurify first. `trustedRaw(markup)` skips that, for markup you wrote yourself. The same goes for `<a11y-notification-banner>`.
+A `message` is text: a string is inserted as text, never parsed. A DOM node (e.g. built with `h()` from `a11y-elements/core`) is inserted as is. For markup, pass `raw(markup)` from `a11y-elements/core`. It's sanitized against script injection (no scripts, `<style>`, event handlers or `javascript:` URLs). It also drops an `id` or `name` that would shadow a built-in of `document` or of a `<form>` (DOM clobbering: `name="createElement"`, `name="action"`, `id="body"`, …), or a name a form or image on the page already has. That's a basic XSS filter, not a full sanitizer like DOMPurify: forms, links, images and `style` attributes still pass, so untrusted markup can still look like your UI (phishing). Pass user data as text, or run it through DOMPurify first. `trustedRaw(markup)` skips that, for markup you wrote yourself. A framework that [replaces the library's sanitizer](#host-integration-a-frameworks-own-sanitizer) may still sanitize it (Nutin does, keeping its `id`/`name` values). The same goes for `<a11y-notification-banner>`.
 
 `notify()` options (method and convenience export):
 

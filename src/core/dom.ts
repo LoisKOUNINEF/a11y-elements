@@ -1,8 +1,8 @@
-import { isRaw, rawNodes, type Raw } from './template.js';
+import { isRaw, rawNodes, type Markup } from './host.js';
 import { call, doc } from './safe-dom.js';
 
-/** Content for an element: a string is text, a `Raw` is markup (see `raw()`), a `Node` goes in as is. */
-export type Content = string | number | Node | Raw;
+/** Content for an element: a string is text, `Markup` is markup (`raw()`, or a host's own type), a `Node` goes in as is. */
+export type Content = string | number | Node | Markup;
 
 /** A `h()` child or `appendContent()` item: `null`/`undefined`/`false` add nothing, so `cond && h(…)` works inline. */
 export type Child = Content | null | undefined | false;
@@ -12,7 +12,7 @@ export type AttrValue = string | number | boolean | null | undefined;
 
 /**
  * Appends `children` to `parent`, in order. Strings and numbers become text
- * nodes (never parsed), a `Raw` is parsed with `parent` as context.
+ * nodes (never parsed), `Markup` is parsed with `parent` as context.
  */
 export function appendContent(parent: ParentNode & Node, ...children: Child[]): void {
   for (const child of children) {

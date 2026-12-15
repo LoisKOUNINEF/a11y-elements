@@ -35,6 +35,16 @@
       "import": "./dist/core/index.js",
       "default": "./dist/core/index.js"
     },
+    "./core/host": {
+      "types": "./dist/core/host.d.ts",
+      "import": "./dist/core/host.js",
+      "default": "./dist/core/host.js"
+    },
+    "./core/host-contract": {
+      "types": "./dist/core/host-contract.d.ts",
+      "import": "./dist/core/host-contract.js",
+      "default": "./dist/core/host-contract.js"
+    },
     "./all": {
       "types": "./dist/all.d.ts",
       "import": "./dist/all.js",

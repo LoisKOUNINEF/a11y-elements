@@ -92,7 +92,8 @@ describe('document reads in the library', () => {
   it('all go through `doc` (src/core/safe-dom.ts)', () => {
     const offenders: string[] = [];
     for (const [path, source] of Object.entries(sources)) {
-      if (path.endsWith('.test.ts') || path.endsWith('/safe-dom.ts')) continue;
+      // host-contract.ts is a test suite that ships: it builds fixtures, and imports nothing from the library on purpose.
+      if (path.endsWith('.test.ts') || path.endsWith('/safe-dom.ts') || path.endsWith('/host-contract.ts')) continue;
       const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1');
       for (const match of code.matchAll(/\bdocument\.[a-zA-Z]+/g)) offenders.push(`${path}: ${match[0]}`);
     }

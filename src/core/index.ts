@@ -1,4 +1,4 @@
-export * from './template.js';
+export * from './host.js';
 export * from './dom.js';
 export * from './a11y-base-element.js';
 export * from './a11y-element.js';

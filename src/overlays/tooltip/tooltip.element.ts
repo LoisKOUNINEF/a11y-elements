@@ -26,12 +26,26 @@ function isMouse(e: Event): boolean {
  * opens the tooltip; a touch or pen long press (500ms) does, until the next
  * tap elsewhere, the next press on the anchor, or Escape.
  *
+ * With `portal="none"` it stays where it's written instead of moving to
+ * `<body>` (widgets, shadow roots): shown in the top layer through the
+ * Popover API, its anchor looked up in its own (shadow) root.
+ *
+ * An empty tooltip (no text) is off: it never opens and doesn't describe the
+ * anchor, until it gets text.
+ *
  * ```html
  * <button id="save-btn">Save</button>
  * <a11y-tooltip anchor="save-btn">Saves your changes</a11y-tooltip>
  * ```
  */
 export class TooltipElement extends A11yAnchoredOverlayElement {
+  /**
+   * This copy knows `portal="none"`. Custom elements are first-wins: a page may already have
+   * defined `<a11y-tooltip>` from an older copy without it, which would portal. Check
+   * `customElements.get('a11y-tooltip')?.supportsInPlace` before relying on it.
+   */
+  static readonly supportsInPlace = true;
+
   static override get observedAttributes(): string[] {
     return [...super.observedAttributes, 'show-delay', 'hide-delay'];
   }
@@ -42,6 +56,8 @@ export class TooltipElement extends A11yAnchoredOverlayElement {
   private _longPressStart: { x: number; y: number } | null = null;
   /** Set by a mouse press on the anchor: hover doesn't reopen the tooltip until the pointer leaves. */
   private _suppressed = false;
+  /** Watches its own content, for an empty tooltip that gets text (or loses it). */
+  private _contentObserver: MutationObserver | null = null;
 
   private _onPointerEnter = (e: Event): void => {
     if (isMouse(e) && !this._suppressed) this._scheduleShow();
@@ -103,6 +119,16 @@ export class TooltipElement extends A11yAnchoredOverlayElement {
     return this.numberAttr('hide-delay', 100);
   }
 
+  /** `portal="none"`: stays where it's written (see the class doc). Read when it connects and opens. */
+  protected override get inPlace(): boolean {
+    return this.getAttribute('portal') === 'none';
+  }
+
+  /** No text: it never opens and doesn't describe its anchor. */
+  get isEmpty(): boolean {
+    return !(this.textContent ?? '').trim();
+  }
+
   protected override wantsFocusTrap(): boolean {
     return false;
   }
@@ -110,15 +136,36 @@ export class TooltipElement extends A11yAnchoredOverlayElement {
   protected override onConnect(): void {
     if (!this.id) this.id = nextId('a11y-tooltip');
     trackInputModality();
+    if (!this._contentObserver && typeof MutationObserver !== 'undefined') {
+      // Its own subtree only: what it writes (the anchor's aria-describedby, its own attributes) isn't observed.
+      this._contentObserver = new MutationObserver(() => this._onContentChange());
+      this._contentObserver.observe(this, { childList: true, characterData: true, subtree: true });
+    }
     super.onConnect(); // binds the anchor, now or once it's there
   }
 
   protected override onDisconnect(): void {
     super.onDisconnect();
     this._clearTimers();
+    this._contentObserver?.disconnect();
+    this._contentObserver = null;
+  }
+
+  /** Text added or removed: describe the anchor or stop, and close once empty. */
+  private _onContentChange(): void {
+    const anchor = this.boundAnchor;
+    if (anchor) this._setDescribedBy(anchor, !this.isEmpty);
+    if (this.isEmpty) {
+      this._clearTimers();
+      if (this.open) this.open = false;
+    }
   }
 
   protected override _show(): void {
+    if (this.isEmpty) {
+      this.open = false; // never shown empty
+      return;
+    }
     super._show();
     const wrapper = this._wrapper;
     if (!wrapper) return;
@@ -147,7 +194,7 @@ export class TooltipElement extends A11yAnchoredOverlayElement {
   protected override bindAnchor(anchor: HTMLElement): void {
     super.bindAnchor(anchor);
     for (const [type, listener] of this._anchorListeners()) anchor.addEventListener(type, listener);
-    this._setDescribedBy(anchor, true);
+    this._setDescribedBy(anchor, !this.isEmpty);
   }
 
   protected override unbindAnchor(anchor: HTMLElement): void {

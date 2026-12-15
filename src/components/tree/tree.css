@@ -2,7 +2,10 @@
    .a11y-tree__item, .a11y-tree__label (the row), .a11y-tree__group and
    .a11y-tree__toggle. Focus sits on the item (the <li>, subtree included), so
    it is drawn on its row instead. No @keyframes: the chevron turns with a
-   transition, so this file is safe as is for scoped hosts (widgets). */
+   transition, so this file is safe as is for scoped hosts (widgets).
+   The row is a block, not a flex row: flex (or grid) makes each child of the
+   label a block-level item, and browsers put a space between those in the
+   accessible name ("root : {5 keys}" for <span>root</span>: …). */
 a11y-tree {
   display: block;
 }
@@ -27,9 +30,9 @@ a11y-tree {
 }
 
 .a11y-tree__label {
-  display: flex;
-  align-items: center;
-  gap: var(--a11y-tree-gap, 0.25rem);
+  display: block;
+  /* Centers the text in min-block-size, as align-items did for the flex row. */
+  align-content: center;
   min-block-size: var(--a11y-tree-row-min-height, 1.75rem);
   padding: var(--a11y-tree-row-padding, 0.125rem 0.5rem);
   border-inline-start: var(--a11y-tree-selected-indicator-width, 3px) solid transparent;
@@ -61,12 +64,18 @@ a11y-tree {
    or down (open). */
 .a11y-tree__toggle {
   display: inline-flex;
-  flex: none;
   align-items: center;
   justify-content: center;
+  /* Centered on the first line without making it taller (vertical-align:
+     middle does, by the font's x-height): top-aligned, then pushed down by
+     half the room the line has left. */
+  vertical-align: top;
   inline-size: var(--a11y-tree-toggle-size, 1.25rem);
   block-size: var(--a11y-tree-toggle-size, 1.25rem);
   margin: 0;
+  margin-block-start: 0.125rem;
+  margin-block-start: calc((1lh - var(--a11y-tree-toggle-size, 1.25rem)) / 2);
+  margin-inline-end: var(--a11y-tree-gap, 0.25rem);
   padding: 0;
   border: none;
   background: none;

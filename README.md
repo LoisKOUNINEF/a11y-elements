@@ -144,7 +144,7 @@ my-widget { --a11y-spinner-animation-name: my-widget-spin; }
 
 * Instead of `tokens.css` or `a11y-dark.css`, set the `--a11y-color-*` semantic variables on your own element. Custom properties inherit into every element inside it.
 * In a shadow root, adopt the file as is (`adoptedStyleSheets`, or a `<link>` inside the root). Keyframes declared in a shadow root apply there, so the complete files work.
-* Overlays move to `document.body`, out of a widget's element and out of any shadow root, so they aren't styled there.
+* Overlays move to `document.body`, out of a widget's element and out of any shadow root, so they aren't styled there. The exception is `<a11y-tooltip portal="none">`, which stays where it's written (see [`a11y-tooltip`](#a11y-tooltip)). `tooltip.css` has no `:root`, `html` or `body` rule, so it compiles under a widget's tags as is.
 * Inside a shadow root, two behaviors look ids up in the document, so they find nothing: `<a11y-tabs>`'s handling of same-page links and hashes, and `<a11y-anchor>`'s `aria-labelledby` text.
 
 ### Trusted Types (CSP)
@@ -1302,6 +1302,7 @@ Turns your own nested lists into the WAI-ARIA Tree View pattern. Items are the `
 * Sets `role="tree"` on the list holding the first-level items, `role="treeitem"` on items and `role="group"` on groups.
 * Computes `aria-level`, `aria-setsize` and `aria-posinset` from the nesting.
 * Names each item by its label (`aria-labelledby`, id generated when missing), not by the text of its whole subtree.
+* A label can hold several inline elements (`<span>key</span>: <span>value</span>`): the stylesheet keeps the row a block, so the name reads like the visible text. Keep the label's children inline: a flex, grid or block child gets a space around it in the accessible name ("key : value").
 * A parent is an item with children, or one marked `data-tree-parent` whose children aren't rendered yet. Only parents get `aria-expanded`, and a closed parent's group is `hidden`. `data-tree-expanded` makes an item start open.
 * The toggle gets `aria-hidden="true"`, plus `tabindex="-1"` when it's focusable, so it's neither announced nor a Tab stop. Clicking it opens or closes the item.
 * There's one Tab stop (roving `tabindex`):
@@ -1321,9 +1322,33 @@ Turns your own nested lists into the WAI-ARIA Tree View pattern. Items are the `
   * Each toggle is announced ("Apple selected", "Apple deselected"), because VoiceOver doesn't read a focused item's changed `aria-selected`. After a range or select all, the new count is announced ("4 selected").
   * The selection is kept by key, so items stay selected through re-renders, in closed groups, and when a lazy tree removes and later re-renders them. `data-tree-selected` on an item selects it initially (read once per key, like `data-tree-expanded`).
 * Focus and open state follow each item's key (`data-tree-item="key"`), so they survive re-rendering items with the same keys. When the focused item disappears, or ends up in a closed group, focus goes to its nearest visible ancestor.
+* A long label wraps under its toggle.
 * Works inside an open shadow root. Items inside a nested `<a11y-tree>` belong to it.
 * No interactive content inside items: keys pressed there are left to it, but the tree's keyboard model doesn't reach it.
 * When users often clear large selections, put a "Clear selection" button outside the tree (items can't hold one): set `tree.selectedKeys = []` and `announce()` the result, since setting it fires no event.
+
+**Testing with axe.** axe reports `label-content-name-mismatch` (WCAG 2.5.3, "Text inside the element is not included in the accessible name") on every open parent. It's a false positive for this pattern: an open item's subtree includes its children's labels, while its name is its own label only, as the Tree View pattern requires. axe checks the rule only on items with `aria-labelledby` or `aria-label`, so no markup avoids it except naming each parent by its whole subtree, which is the bug the label prevents. Leaves and closed parents pass.
+
+Don't turn the rule off: filter out just these reports, open tree items named by their own label, so it still catches real mismatches elsewhere. With `@axe-core/playwright`:
+
+```js
+const { violations } = await new AxeBuilder({ page }).analyze();
+const isOpenTreeItemNamedByLabel = (target) =>
+  page.evaluate((path) => {
+    let root = document, el = null;
+    for (const selector of path) { el = root?.querySelector(selector); root = el?.shadowRoot; } // axe's path crosses shadow roots
+    const label = el?.querySelector(':scope > [data-tree-label]');
+    return !!el?.matches('[role="treeitem"][aria-expanded="true"]') && !!label?.textContent.trim() && el.getAttribute('aria-labelledby') === label.id;
+  }, target);
+
+const real = [];
+for (const v of violations) {
+  const nodes = [];
+  for (const n of v.nodes) if (v.id !== 'label-content-name-mismatch' || !(await isOpenTreeItemNamedByLabel(n.target))) nodes.push(n);
+  if (nodes.length) real.push({ ...v, nodes });
+}
+expect(real).toEqual([]);
+```
 
 **Lazy children.** Render a parent's children when it opens. `onToggle` and `a11y-tree-toggle` fire on every open/close, whether from the user or the API:
 
@@ -1515,7 +1540,7 @@ They also share:
 
 They are positioned next to an anchor. They flip to the opposite side when there isn't room, and close on a click outside or Escape.
 
-The anchor is looked up by `id` whenever it changes: when your framework re-renders it as a new element with the same `id`, when it's added after the overlay, or when an element gets that `id` later, listeners and ARIA (`aria-describedby`, `aria-expanded`…) move to the new one.
+The anchor is looked up by `id` in the document (in its own shadow root for an in-place `<a11y-tooltip portal="none">`), again whenever it changes: when your framework re-renders it as a new element with the same `id`, when it's added after the overlay, or when an element gets that `id` later, listeners and ARIA (`aria-describedby`, `aria-expanded`…) move to the new one.
 
 | Name | Kind | Default | Description |
 | --- | --- | --- | --- |
@@ -2114,8 +2139,35 @@ Pressing the anchor hides it, and hover doesn't bring it back until the pointer 
 <a11y-tooltip anchor="save-btn" placement="top" show-delay="500">Saves your changes</a11y-tooltip>
 ```
 
+An anchor with `aria-disabled="true"` stays focusable, so its tooltip opens on hover and keyboard focus too: use it to say why the action is unavailable and what to do. A `disabled` button can't be focused or hovered reliably, so it can't show a tooltip.
+
+An empty tooltip (no text, or whitespace only) is off: it never opens and doesn't describe its anchor. Give it text and it does both; empty it and it closes. A widget can keep one tooltip per button and empty it once the button is usable.
+
+**In place (`portal="none"`), for widgets and shadow roots.** By default the tooltip moves to `document.body`, out of a widget's tags and out of a shadow root. There, a widget's scoped CSS doesn't reach it, and `aria-describedby` can't point across the shadow boundary. With `portal="none"` it stays where it's written:
+
+* It shows in the top layer with the Popover API (`popover="manual"`): not clipped by an `overflow` ancestor, above everything, without moving in the DOM. Where the Popover API is missing, it's `position: fixed` in place, which an ancestor with a `transform`, `filter` or `contain` would clip.
+* `anchor` is looked up in the tooltip's own root (its shadow root, else the document), so the anchor and its `aria-describedby` are in the same tree. The anchor's other `aria-describedby` ids are kept.
+* So a tooltip in a shadow root can only describe an anchor in that same shadow root. `aria-describedby` can't point across a shadow boundary: an anchor on the host page, or in an outer shadow root, isn't found by `anchor="id"`. Setting `anchorElement` to it positions the tooltip, but screen readers don't get the description. Put the tooltip next to its anchor, in the same root.
+* It follows scrolling, including inside a shadow root's scroll containers, and resizing.
+* Style it with `css/tooltip.css`, adopted in the shadow root or compiled under the widget's tag (see [Scoped hosts](#scoped-hosts-widgets-shadow-roots)).
+* Set `portal` before the element is connected: it's read when it connects and when it opens.
+
+```html
+<button id="copy" aria-disabled="true" aria-describedby="selection">Copy value</button>
+<a11y-tooltip anchor="copy" portal="none">Select an item first.</a11y-tooltip>
+```
+
+Custom elements are first-wins: if the page already defined `<a11y-tooltip>` from an older copy of the library (before 1.5), that copy ignores `portal="none"` and moves to `<body>`. Check before relying on it, and keep a hidden `aria-describedby` text otherwise:
+
+```js
+if (customElements.get('a11y-tooltip')?.supportsInPlace) { /* render the in-place tooltips */ }
+```
+
 | Name | Kind | Default | Description |
 | --- | --- | --- | --- |
+| `portal` | attribute | — | `none`: stays where it's written, shown in the top layer (see above). |
+| `isEmpty` | property (read-only) | — | `true` when it has no text: it neither opens nor describes its anchor. |
+| `TooltipElement.supportsInPlace` | static property | `true` | This copy handles `portal="none"`. |
 | `show-delay` | attribute / property (read-only) | `300` | Delay before showing, in ms. |
 | `hide-delay` | attribute / property (read-only) | `100` | Delay before hiding once pointer/focus leaves, in ms. |
 | `dispose()` | method | — | Detaches from the anchor for good (`close()` only hides it). |

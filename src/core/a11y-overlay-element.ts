@@ -139,7 +139,16 @@ export abstract class A11yOverlayElement extends A11yBaseElement {
     this.open = false;
   }
 
+  /**
+   * Whether it moves itself to `<body>` on connect. Read on each real connect: an overlay that
+   * stays where it's written (`<a11y-tooltip portal="none">`) returns false.
+   */
+  protected portalsToBody(): boolean {
+    return true;
+  }
+
   private _portalToBody(): void {
+    if (!this.portalsToBody()) return;
     const origin = this.parentNode;
     if (origin === doc.body) return;
     this._moveSelfTo(doc.body);
@@ -155,6 +164,11 @@ export abstract class A11yOverlayElement extends A11yBaseElement {
     // opened earlier put on this element while it sat closed in <body>.
     releaseInert(this);
     super._moveSelfTo(newParent);
+  }
+
+  protected override _moveSelfBefore(sibling: ChildNode): void {
+    releaseInert(this);
+    super._moveSelfBefore(sibling);
   }
 
   /** Build/animate in whatever DOM this overlay needs, then call `_onShown()`. */

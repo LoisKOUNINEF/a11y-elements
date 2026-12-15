@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.5.0
+
+### Features
+
+- `<a11y-tooltip portal="none">`: the tooltip stays where it's written instead of moving to `<body>`, for widgets and shadow roots. It shows in the top layer with the Popover API (not clipped by `overflow`, no z-index), or `position: fixed` in place without it. Inside a shadow root, its `anchor` id is looked up in that shadow root, and anchors replaced or added there later are followed, so `aria-describedby` works there. An anchor outside its shadow root can't be described. It follows scrolling inside shadow roots too. Overlays that move to `<body>` (every other one, and the tooltip by default) still look their anchor up in the document. Check `customElements.get('a11y-tooltip')?.supportsInPlace` before relying on it, since a page may have defined an older copy.
+
+- An empty `<a11y-tooltip>` (no text) never opens and doesn't describe its anchor. Giving it text turns it on, emptying it closes it. New read-only `isEmpty`.
+
+### Changes
+
+- `<a11y-tree>`: the label row is a block instead of a flex row. A label made of several elements (`<span>key</span>: <span>value</span>`) is named like its visible text ("key: value"). Browsers used to put a space between flex items ("key : value"). Single-line rows look the same. A long label now wraps under its toggle instead of beside it.
+
+- `css/tooltip.css` no longer includes the scroll-lock and toast-region rules, which the tooltip doesn't use. It has no `html`, `body` or `:root` rule, so it compiles under a widget's tags.
+
+### Fixes
+
+- Anchored overlays: a click inside a shadow root, on the overlay or on its anchor, is no longer taken for an outside click. It reached the document as a click on the shadow host.
+
+### Docs
+
+- `<a11y-tree>`: why axe reports `label-content-name-mismatch` on open parents (a false positive for this pattern) and how to filter just those reports.
+
 ## 1.4.0
 
 ### Features

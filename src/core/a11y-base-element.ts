@@ -1,4 +1,4 @@
-import { STRINGS_CHANGE_EVENT } from './strings.js';
+import { STRINGS_CHANGE_EVENT } from './strings-event.js';
 import { doc } from './safe-dom.js';
 
 type Listener = [target: EventTarget, type: string, handler: EventListener, options?: AddEventListenerOptions | boolean];

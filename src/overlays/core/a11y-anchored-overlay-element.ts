@@ -6,7 +6,7 @@ import {
   hasOverlayOpenedAfter,
   isInsideOverlayOpenedAfter,
 } from '../../core/overlay-registry.js';
-import { FocusTrapHelper, type IFocusTrapOptions } from '../../core/focus-trap.js';
+import type { IFocusTrapOptions } from '../../core/focus-trap.js';
 import { whenTransitionDone } from '../../core/transition.js';
 import { doc } from '../../core/safe-dom.js';
 import { AnchorBinding } from './anchor-binding.js';
@@ -17,6 +17,12 @@ const SIDES: readonly AnchoredSide[] = ['top', 'bottom', 'left', 'right'];
 const ALIGNS: readonly AnchoredAlign[] = ['start', 'end'];
 
 export type AnchoredPlacement = AnchoredSide | `${AnchoredSide}-${AnchoredAlign}`;
+
+/** What `createFocusTrap()` returns: `FocusTrapHelper` fits it. */
+export interface AnchoredFocusTrap {
+  activate(): void;
+  deactivate(opts?: { returnFocus?: boolean }): void;
+}
 
 /**
  * Base for overlays positioned relative to an anchor element or point
@@ -87,7 +93,7 @@ export abstract class A11yAnchoredOverlayElement extends A11yOverlayElement {
   protected _wrapper: HTMLElement | null = null;
   private _anchorEl: HTMLElement | null = null;
   private _anchorRect: DOMRect | null = null;
-  private _focusTrap: FocusTrapHelper | null = null;
+  private _focusTrap: AnchoredFocusTrap | null = null;
   private _boundOutsideClick: ((e: MouseEvent) => void) | null = null;
   private _outsideClickTimer: ReturnType<typeof setTimeout> | null = null;
   /** The `<html>` given the no-op click listener, kept to remove it from the same element. */
@@ -223,9 +229,18 @@ export abstract class A11yAnchoredOverlayElement extends A11yOverlayElement {
     return this.numberAttr('offset', 8);
   }
 
-  /** Override to force focus-trapping on/off/conditional (menus always force it off; popovers derive it from `interactive`). */
+  /**
+   * Whether this open traps focus: false here. The trap itself comes from `createFocusTrap()`,
+   * which `withAnchoredFocusTrap()` (`overlays/core/anchored-focus-trap`) provides along with the
+   * `trap-focus` attribute; the base doesn't import it, so a tooltip or menu doesn't bundle it.
+   */
   protected wantsFocusTrap(): boolean {
-    return this.boolAttr('trap-focus');
+    return false;
+  }
+
+  /** The focus trap for `wrapper`, when `wantsFocusTrap()`: none here (see `withAnchoredFocusTrap()`). */
+  protected createFocusTrap(_wrapper: HTMLElement): AnchoredFocusTrap | null {
+    return null;
   }
 
   protected createWrapper(): HTMLElement {
@@ -282,12 +297,13 @@ export abstract class A11yAnchoredOverlayElement extends A11yOverlayElement {
     if (inPlace) showInTopLayer(wrapper);
 
     this.updatePosition();
-    this._bindDismissListeners(wrapper);
+    const trap = this.wantsFocusTrap() ? this.createFocusTrap(wrapper) : null;
+    this._bindDismissListeners(wrapper, !trap);
     this._bindRepositionListeners(wrapper);
 
-    if (this.wantsFocusTrap()) {
-      this._focusTrap = new FocusTrapHelper({ container: wrapper, options: this._focusTrapOptions() });
-      this._focusTrap.activate();
+    if (trap) {
+      this._focusTrap = trap;
+      trap.activate();
     }
 
     // Skipped if closed before the frame: adding it then would animate a closing overlay back in.
@@ -442,7 +458,7 @@ export abstract class A11yAnchoredOverlayElement extends A11yOverlayElement {
     return Math.min(Math.max(value, min), max);
   }
 
-  private _bindDismissListeners(wrapper: HTMLElement): void {
+  private _bindDismissListeners(wrapper: HTMLElement, ownEscape: boolean): void {
     this._boundOutsideClick = (e: MouseEvent): void => {
       const target = e.target as Node;
       // The path, not the target: from inside a shadow root, the target is the shadow host.
@@ -465,8 +481,8 @@ export abstract class A11yAnchoredOverlayElement extends A11yOverlayElement {
     this._tapTargetRoot = doc.documentElement;
     this._tapTargetRoot.addEventListener('click', this._noopClick);
 
-    if (!this.wantsFocusTrap()) {
-      // Capture phase, before a focus trap's own document listener: Escape
+    if (ownEscape) {
+      // No focus trap to handle it. Capture phase, before a focus trap's own document listener: Escape
       // dismisses this overlay only (e.g. a tooltip on a button inside a
       // modal), and `preventDefault()` tells every other handler it's taken.
       this._boundKeyDown = (e: KeyboardEvent): void => {

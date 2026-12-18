@@ -7,6 +7,7 @@ import {
   type FieldControl,
   type FieldMessages,
   type FieldParts,
+  type FieldShowOn,
   type FieldState,
   type FieldValidator,
 } from './field.js';
@@ -55,6 +56,9 @@ const FIELD_TAGS = 'a11y-input, a11y-textarea, a11y-file-input';
  *   `:state(user-invalid)` expose `bindField()`'s state to CSS.
  * - `formResetCallback()` returns the field to pristine on form reset.
  *
+ * `show-errors-on="submit"` keeps errors hidden when the field is left, until
+ * a submit attempt; `resetValidation()` returns it to pristine from code.
+ *
  * Both are feature-detected; where unsupported, style `[aria-invalid="true"]`
  * on the control instead.
  *
@@ -66,7 +70,7 @@ export abstract class A11yFieldElement<V = string> extends A11yWrapperElement im
   static formAssociated = true;
 
   static get observedAttributes(): string[] {
-    return Object.keys(MESSAGE_ATTRIBUTES);
+    return [...Object.keys(MESSAGE_ATTRIBUTES), 'show-errors-on'];
   }
 
   protected internals: ElementInternals = this.attachInternals();
@@ -74,6 +78,8 @@ export abstract class A11yFieldElement<V = string> extends A11yWrapperElement im
   private _validators: FieldValidator[] = [];
   /** The messages last handed to the binding, so a sync that changed none doesn't validate twice. */
   private _messagesKey = '';
+  /** The `showOn` last handed to the binding, so a sync that didn't change it doesn't validate again. */
+  private _showOn: FieldShowOn = 'blur';
 
   /** Selects the wrapped native control among this element's descendants. */
   protected abstract readonly controlSelector: string;
@@ -121,6 +127,15 @@ export abstract class A11yFieldElement<V = string> extends A11yWrapperElement im
     return this._binding;
   }
 
+  /**
+   * For a subclass whose own UI commits an edit at once (e.g. removing a file),
+   * as leaving the field would: shows the error, unless `show-errors-on="submit"`.
+   */
+  protected showAfterEdit(): void {
+    if (this._readShowOn() === 'blur') this.binding?.show();
+    else this.binding?.validate();
+  }
+
   get form(): HTMLFormElement | null {
     return this._control()?.form ?? null;
   }
@@ -151,6 +166,15 @@ export abstract class A11yFieldElement<V = string> extends A11yWrapperElement im
     if (this._part('a11y-error')) binding.control.focus();
     else binding.control.reportValidity();
     return false;
+  }
+
+  /**
+   * Back to pristine: not touched, not edited, error hidden. The value is
+   * kept, so clear it first (e.g. `setValue('')`) when a form empties a field
+   * itself after a successful submit, then call this.
+   */
+  resetValidation(): void {
+    this._binding?.reset();
   }
 
   formResetCallback(): void {
@@ -226,6 +250,11 @@ export abstract class A11yFieldElement<V = string> extends A11yWrapperElement im
     return messages;
   }
 
+  /** `show-errors-on="submit"` → `'submit'`; absent or any other value keeps the default. */
+  private _readShowOn(): FieldShowOn {
+    return this.getAttribute('show-errors-on') === 'submit' ? 'submit' : 'blur';
+  }
+
   protected override _sync(): void {
     const control = this._control();
     if (this._binding && this._binding.control !== control) {
@@ -241,18 +270,22 @@ export abstract class A11yFieldElement<V = string> extends A11yWrapperElement im
     const parts = this._fieldParts(control);
     const messages = this._messages();
     const messagesKey = JSON.stringify(messages);
+    const showOn = this._readShowOn();
     if (this._binding) {
-      // `setOptions()` re-validates too: only when a message attribute changed.
+      // `setOptions()` re-validates too: only when a message attribute or `show-errors-on` changed.
       if (messagesKey !== this._messagesKey) this._binding.setOptions({ messages });
+      if (showOn !== this._showOn) this._binding.setOptions({ showOn });
       this._binding.sync(parts);
     } else {
       this._binding = bindField(parts, {
         validators: this._validators,
         messages,
+        showOn,
         onStateChange: (state) => this._mirror(control, state),
       });
     }
     this._messagesKey = messagesKey;
+    this._showOn = showOn;
 
     this.wireOnce(control, () => {
       this.listen(control, 'change', () => this.onChange?.(this.readValue(control)));

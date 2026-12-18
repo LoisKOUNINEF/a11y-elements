@@ -9,7 +9,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
  * Tab skips buttons.
  */
 
-const TOOLTIP_BG = 'rgb(17, 24, 39)'; // --a11y-tooltip-color-text's default, the tooltip's background
+const TOOLTIP_BG = 'rgb(17, 24, 39)'; // --a11y-tooltip-color-background's default
 
 const SHADOW_CONTENT = `
   <p id="status">Selected: none</p>

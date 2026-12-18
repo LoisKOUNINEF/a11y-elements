@@ -1,7 +1,7 @@
 import { A11yElement } from '../../core/a11y-element.js';
 import { takeHostLabel } from '../../core/wrapper-parts.js';
 import { getString } from '../../core/strings.js';
-import { h, setAttrs } from '../../core/dom.js';
+import { el, setAttrs } from '../../core/dom-nodes.js';
 import { nextId } from '../../core/ids.js';
 
 /**
@@ -20,8 +20,8 @@ export class ProgressElement extends A11yElement {
 
   private _labelId = nextId('a11y-progress-label');
   /** Created once and patched on every render: replacing the bar on each `value` change would make screen readers lose it. */
-  private _label = h('span', { class: 'a11y-progress__label', id: this._labelId });
-  private _bar = h('progress', { class: 'a11y-progress__bar' });
+  private _label = el('span', { class: 'a11y-progress__label', id: this._labelId });
+  private _bar = el('progress', { class: 'a11y-progress__bar' });
 
   /** `undefined` (an indeterminate bar) when the attribute is missing, empty or not a finite number. */
   get value(): number | undefined {

@@ -89,6 +89,52 @@ test.describe('form fields', () => {
     expect(await hostMatches(page, 'a11y-textarea', ':invalid')).toBe(false);
   });
 
+  test('show-errors-on="submit": an emptied composer stays clean when left, a submit flags it, resetValidation() after an add clears it', async ({ page }) => {
+    await setUp(
+      page,
+      `<form>
+        <a11y-textarea show-errors-on="submit" value-missing-message="Write something first">
+          <a11y-label>New note</a11y-label>
+          <textarea name="note" required></textarea>
+          <a11y-error></a11y-error>
+        </a11y-textarea>
+        <a11y-input><a11y-label>Elsewhere</a11y-label><input name="other"></a11y-input>
+        <button type="submit">Add</button>
+      </form>`,
+    );
+    const composer = page.getByLabel('New note');
+    await composer.fill('Changed my mind');
+    await composer.fill('');
+    await page.getByLabel('Elsewhere').click();
+    await expect(composer).not.toBeFocused();
+    await expect(composer).not.toHaveAttribute('aria-invalid', 'true');
+    expect(await hostMatches(page, 'a11y-textarea', ':state(user-invalid)')).toBe(false);
+    expect(await hostMatches(page, 'a11y-textarea', ':invalid')).toBe(true);
+
+    await page.getByRole('button', { name: 'Add' }).click();
+    expect(await submits(page)).toEqual([]);
+    await expect(composer).toHaveAttribute('aria-invalid', 'true');
+    await expect(page.locator('a11y-textarea a11y-error')).toHaveText('Write something first');
+    await expect(composer).toBeFocused();
+
+    await composer.fill('A note');
+    await expect(composer).not.toHaveAttribute('aria-invalid', 'true');
+    await page.getByRole('button', { name: 'Add' }).click();
+    expect(await submits(page)).toEqual([{ note: ['A note'], other: [''] }]);
+
+    // What the app does after a successful add: clear the field, then reset its validation.
+    await page.evaluate(() => {
+      const host = document.querySelector('a11y-textarea') as HTMLElement & { setValue(v: string): void; resetValidation(): void };
+      host.setValue('');
+      host.resetValidation();
+    });
+    await composer.focus();
+    await page.getByLabel('Elsewhere').click();
+    await expect(composer).not.toHaveAttribute('aria-invalid', 'true');
+    expect(await hostMatches(page, 'a11y-textarea', ':state(user-invalid)')).toBe(false);
+    expect(await hostMatches(page, 'a11y-textarea', ':invalid')).toBe(true);
+  });
+
   test('a required a11y-file-input blocks the submit until a file is chosen, then submits it once', async ({ page }) => {
     await setUp(
       page,

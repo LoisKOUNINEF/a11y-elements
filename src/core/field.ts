@@ -22,7 +22,9 @@ import { doc } from './safe-dom.js';
  * - **Times errors like `:user-invalid`:** nothing is flagged until the
  *   field is left after an edit, or a submit attempt (an `invalid` event)
  *   hits it. From then on the error updates live on every keystroke, until
- *   `reset()` or the form resets.
+ *   `reset()` or the form resets. With `showOn: 'submit'`, leaving the field
+ *   never shows an error: only a submit attempt (or `show()`) does, for a
+ *   field that's often left empty on purpose.
  * - **Replaces the browser's bubble** when there's an error part: the
  *   `invalid` event is canceled so the message shows inline instead, and
  *   the form's first invalid control is focused (which canceling would
@@ -46,6 +48,9 @@ export type FieldConstraint = Exclude<keyof ValidityStateFlags, 'customError'>;
 /** Per-constraint messages; `{min}`, `{max}`, `{minlength}`, `{maxlength}` are filled from the control's attributes. */
 export type FieldMessages = Partial<Record<FieldConstraint, string>>;
 
+/** What first shows a field's errors: leaving it after an edit (`'blur'`), or only a submit attempt (`'submit'`). */
+export type FieldShowOn = 'blur' | 'submit';
+
 export interface FieldParts {
   control: FieldControl;
   label?: HTMLElement | null;
@@ -59,6 +64,12 @@ export interface FieldOptions {
   messages?: FieldMessages;
   /** The counter announces the characters left at or below this many. Default 20. */
   counterThreshold?: number;
+  /**
+   * When errors first show. `'blur'` (default): once the field is left after
+   * an edit, or on a submit attempt. `'submit'`: only on a submit attempt (an
+   * `invalid` event) or `show()`. Validity itself is the same in both.
+   */
+  showOn?: FieldShowOn;
   /** Called after every validation or render, e.g. to mirror the state elsewhere. */
   onStateChange?(state: FieldState): void;
 }
@@ -116,7 +127,7 @@ export function bindField(initialParts: FieldParts, initialOptions: FieldOptions
   let options: FieldOptions = { ...initialOptions };
   let touched = false;
   let dirty = false;
-  /** Errors are visible from the first blur-after-edit or `invalid` event until reset. */
+  /** Errors are visible from the first blur-after-edit (unless `showOn: 'submit'`) or `invalid` event until reset. */
   let shown = false;
   let valid = true;
   let message = '';
@@ -272,7 +283,7 @@ export function bindField(initialParts: FieldParts, initialOptions: FieldOptions
     'blur',
     () => {
       touched = true;
-      if (dirty) shown = true;
+      if (dirty && (options.showOn ?? 'blur') === 'blur') shown = true;
       update();
     },
     { signal },

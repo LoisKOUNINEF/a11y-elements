@@ -1,4 +1,5 @@
 import { doc } from './safe-dom.js';
+import { STRINGS_CHANGE_EVENT } from './strings-event.js';
 
 /**
  * The library's built-in, user-facing strings — text that ends up in
@@ -127,8 +128,7 @@ export const DEFAULT_STRINGS: Readonly<A11yStrings> = Object.freeze({
   treeItemDeselected: '{name} deselected',
 });
 
-/** Dispatched on `document` whenever `setStrings()`/`resetStrings()` runs, so mounted elements can relabel themselves. */
-export const STRINGS_CHANGE_EVENT = 'a11y-strings-change';
+export { STRINGS_CHANGE_EVENT };
 
 /**
  * Page-wide, on `globalThis` for the same reason as the overlay registry:

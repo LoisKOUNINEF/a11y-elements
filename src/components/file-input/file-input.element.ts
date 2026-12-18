@@ -264,7 +264,7 @@ export class FileInputElement extends A11yFieldElement<File[]> {
     this._renderRejected([]);
     this._announce([formatString(getString('fileRemoved'), { name: removed.name })]);
     this._dispatch(control);
-    this.binding?.show();
+    this.showAfterEdit();
 
     // Never drop focus to <body>: the next file, else the previous one, else the input.
     const buttons = this._removeButtons();
@@ -288,7 +288,7 @@ export class FileInputElement extends A11yFieldElement<File[]> {
 
     if (dispatch) {
       this._dispatch(control);
-      this.binding?.show();
+      this.showAfterEdit();
     }
   }
 

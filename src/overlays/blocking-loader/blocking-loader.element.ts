@@ -3,7 +3,7 @@ import { announce } from '../../core/announce.js';
 import { focusReturnTarget } from '../../core/focus-trap.js';
 import { inertOutside, lockScroll, unlockScroll } from '../../core/overlay-registry.js';
 import { getString } from '../../core/strings.js';
-import { h } from '../../core/dom.js';
+import { el } from '../../core/dom-nodes.js';
 
 /**
  * A full-screen, non-dismissible loading overlay — for blocking operations
@@ -82,7 +82,7 @@ export class BlockingLoaderElement extends A11yOverlayElement {
 
   private _renderContent(): void {
     const message = this.message;
-    this.replaceChildren(h('a11y-spinner', { size: '3rem', label: message ?? getString('loading') }));
-    if (message) this.append(h('p', { class: 'a11y-blocking-loader-overlay__message' }, message));
+    this.replaceChildren(el('a11y-spinner', { size: '3rem', label: message ?? getString('loading') }));
+    if (message) this.append(el('p', { class: 'a11y-blocking-loader-overlay__message' }, message));
   }
 }

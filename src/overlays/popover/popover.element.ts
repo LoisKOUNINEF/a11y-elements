@@ -1,4 +1,5 @@
 import { A11yAnchoredOverlayElement } from '../core/a11y-anchored-overlay-element.js';
+import { withAnchoredFocusTrap } from '../core/anchored-focus-trap.js';
 import { nextId } from '../../core/ids.js';
 
 /**
@@ -16,7 +17,7 @@ import { nextId } from '../../core/ids.js';
  * <a11y-popover anchor="info-btn" interactive><p>…</p></a11y-popover>
  * ```
  */
-export class PopoverElement extends A11yAnchoredOverlayElement {
+export class PopoverElement extends withAnchoredFocusTrap(A11yAnchoredOverlayElement) {
   static override get observedAttributes(): string[] {
     return [...super.observedAttributes, 'interactive', 'trap-focus', 'label'];
   }

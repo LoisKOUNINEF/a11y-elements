@@ -223,6 +223,73 @@ describe('a11y-input', () => {
   });
 });
 
+describe('a11y-input — show-errors-on and resetValidation()', () => {
+  const editToEmptyAndLeave = (input: HTMLInputElement) => {
+    type(input, 'x');
+    type(input, '');
+    input.dispatchEvent(new Event('blur'));
+  };
+
+  it('show-errors-on="submit": leaving the field shows nothing, a submit attempt does and focuses it', () => {
+    const { el, form, input } = mount(FIELD, 'show-errors-on="submit" value-missing-message="Enter your email"');
+    editToEmptyAndLeave(input);
+    expect(input.hasAttribute('aria-invalid')).toBe(false);
+    expect(states(el).sort()).toEqual(['dirty', 'touched']);
+    expect(el.checkValidity()).toBe(false);
+
+    const submit = vi.fn((e: Event) => e.preventDefault());
+    form.addEventListener('submit', submit);
+    form.requestSubmit();
+    expect(submit).not.toHaveBeenCalled();
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(el.querySelector('a11y-error')!.textContent).toBe('Enter your email');
+    expect(states(el)).toContain('user-invalid');
+    expect(document.activeElement).toBe(input);
+  });
+
+  it('picks up show-errors-on when it changes', () => {
+    const { el, input } = mount();
+    el.setAttribute('show-errors-on', 'submit');
+    editToEmptyAndLeave(input);
+    expect(input.hasAttribute('aria-invalid')).toBe(false);
+
+    el.removeAttribute('show-errors-on');
+    input.dispatchEvent(new Event('blur'));
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it('any other show-errors-on value keeps the default', () => {
+    const { input } = mount(FIELD, 'show-errors-on="change"');
+    editToEmptyAndLeave(input);
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it('resetValidation() hides the error and keeps the value', () => {
+    const { el, input } = mount();
+    type(input, 'nope');
+    input.dispatchEvent(new Event('blur'));
+    expect(states(el)).toContain('user-invalid');
+
+    el.resetValidation();
+    expect(input.value).toBe('nope');
+    expect(input.hasAttribute('aria-invalid')).toBe(false);
+    expect(el.querySelector('a11y-error')!.hidden).toBe(true);
+    expect(states(el)).toEqual([]);
+    expect(el.checkValidity()).toBe(false);
+  });
+
+  it('after resetValidation(), a blur needs a new edit before flagging again', () => {
+    const { el, input } = mount();
+    editToEmptyAndLeave(input);
+    el.setValue('');
+    el.resetValidation();
+    input.dispatchEvent(new Event('blur'));
+    expect(input.hasAttribute('aria-invalid')).toBe(false);
+    editToEmptyAndLeave(input);
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+  });
+});
+
 describe('a11y-input — reparenting', () => {
   it('keeps validating after being moved (disconnect + reconnect)', () => {
     const { el, input } = mount();

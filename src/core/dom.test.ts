@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { appendContent, h, setAttrs } from './dom.js';
+import { el } from './dom-nodes.js';
 import { raw, trustedRaw } from './template.js';
 
 describe('h()', () => {
@@ -59,5 +60,22 @@ describe('appendContent()', () => {
     const el = h('div', null, 'a');
     appendContent(el, 'b', h('i'), raw('<b>c</b>'));
     expect(el.innerHTML).toBe('ab<i></i><b>c</b>');
+  });
+});
+
+describe('el()', () => {
+  it('creates the element with its attributes, like h()', () => {
+    expect(el('button', { type: 'button', disabled: true, id: null }, 'Save').outerHTML).toBe('<button type="button" disabled="">Save</button>');
+  });
+
+  it('inserts strings and numbers as text, never as markup', () => {
+    expect(el('p', null, '<b>x</b>', 3).innerHTML).toBe('&lt;b&gt;x&lt;/b&gt;3');
+  });
+
+  it('appends nodes as is and skips null, undefined and false', () => {
+    const child = document.createElement('i');
+    const p = el('p', null, null, child, undefined, false);
+    expect(p.childNodes.length).toBe(1);
+    expect(p.firstChild).toBe(child);
   });
 });

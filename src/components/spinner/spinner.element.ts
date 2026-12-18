@@ -1,6 +1,6 @@
 import { A11yElement } from '../../core/a11y-element.js';
 import { getString } from '../../core/strings.js';
-import { h } from '../../core/dom.js';
+import { el } from '../../core/dom-nodes.js';
 
 const CSS_VARS = {
   size: '--a11y-spinner-size',
@@ -18,7 +18,7 @@ export class SpinnerElement extends A11yElement {
     return ['label', 'size', 'color', 'duration', 'thickness'];
   }
 
-  private _ring = h('span', { class: 'a11y-spinner__ring', 'aria-hidden': 'true' });
+  private _ring = el('span', { class: 'a11y-spinner__ring', 'aria-hidden': 'true' });
 
   get label(): string {
     return this.stringAttr('label', getString('loading'));

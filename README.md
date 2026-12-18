@@ -515,7 +515,7 @@ It adds, after the input, a drop zone with a "Browse files" button, then (after 
 * Dragging is a shortcut, never the only way: everything works from the keyboard. The drop prompt is hidden from assistive tech.
 * Each file has a "Remove" button named "Remove report.pdf". After a removal, focus moves to the next file's button, else the previous one, else the input.
 * What was added, removed or not added is announced politely. Files that weren't added are also listed on screen with the reason, until the next change.
-* Errors show with the same timing as `<a11y-input>`, plus right after a drop or a removal: removing the last file of a `required` field shows the error at once.
+* Errors show with the same timing as `<a11y-input>`, plus right after a drop or a removal: removing the last file of a `required` field shows the error at once. With `show-errors-on="submit"`, neither does: only a submit attempt shows it. `resetValidation()` works as on `<a11y-input>`.
 
 **Rules.** `accept` (checked on drop too, which the browser doesn't do), `max-size` and `max-files` are checked as files come in. A file that fails one is not added, so these rules never make the field invalid. `required` and `validators` still do: validators get the input as their second argument, so they can read `control.files`.
 
@@ -531,13 +531,14 @@ Style the drag-over state with `a11y-file-input:state(dragover)` or `.a11y-file-
 | `browse-label` / `drop-label` | attribute | see [strings](#translating-built-in-strings) | Text of the browse button / of the drop prompt. |
 | `type-rejected-message` / `size-rejected-message` / `count-rejected-message` | attribute | see [strings](#translating-built-in-strings) | Why a file wasn't added. `{name}`, `{maxSize}` and `{max}` are filled in. |
 | `value-missing-message`, … | attribute | browser's | As on [`a11y-input`](#a11y-input). |
+| `show-errors-on` | attribute | — | As on `a11y-input`. `submit` also stops a drop or a removal from showing the error. |
 | `validators` | property | `[]` | As on `a11y-input`; the second argument is the input. |
 | `onChange` / `onInput` | callback | — | `(files: File[]) => void`, called once per pick, drop or removal. |
 | `getValue()` | method | — | The selected files. |
 | `setValue(files)` | method | — | Replaces the selection, silently: no events, no announcement. The rules still apply. |
 | `addFiles(files)` | method | — | Adds files as a drop would: checked, announced, then `input` and `change` fire. Handy for a paste handler. |
 | `removeFile(fileOrIndex)` / `clear()` | method | — | Removes one file / all of them, silently. |
-| `checkValidity()` / `reportValidity()` | method | — | As on `a11y-input`. |
+| `checkValidity()` / `reportValidity()` / `resetValidation()` | method | — | As on `a11y-input`. |
 
 Sizes are formatted with `Intl` in the language of the closest `lang` attribute (`1.5 MB`, `1,5 Mo`, …).
 
@@ -631,6 +632,23 @@ Its error shows when it's left after an edit, or when a submit attempt finds it 
 
 From then on it updates as the user types, and a form reset hides it again. 
 
+For a field that's often left empty on purpose, such as a composer for a new note that stays open, add `show-errors-on="submit"`. Leaving the field then never flags it, even after typing and deleting. Only a submit attempt (or `reportValidity()`) shows the error, which then updates live as above. Validity is the same either way: an empty `required` field still blocks the submit. Changing the attribute doesn't hide an error that's already shown.
+
+```html
+<a11y-textarea show-errors-on="submit" value-missing-message="Write something first">
+  <a11y-label>New note</a11y-label>
+  <textarea required></textarea>
+  <a11y-error></a11y-error>
+</a11y-textarea>
+```
+
+If your code empties the field after a successful submit, without a form reset, call `resetValidation()` next. It returns the field to pristine (not touched, not edited, error hidden) and keeps the value. Clear the value first, then reset: setting `control.value` fires no event, so a reset made before the clear would leave the host's validity out of date.
+
+```js
+composer.setValue('');
+composer.resetValidation();
+```
+
 While shown, the input has `aria-invalid="true"` and the message is in its `aria-describedby`.
 
 - **Submitting.** 
@@ -693,11 +711,13 @@ Checkbox, radio, range, color, file, hidden and button inputs are left alone: us
 | `too-short-message` / `too-long-message` | attribute | browser's | Messages for `minlength` / `maxlength`. |
 | `range-underflow-message` / `range-overflow-message` | attribute | browser's | Messages for `min` / `max`. |
 | `step-mismatch-message` / `bad-input-message` | attribute | browser's | Messages for `step`, and for input the browser can't parse (e.g. text in a number field). |
+| `show-errors-on` | attribute | — | `submit`: errors show only on a submit attempt or `reportValidity()`, never when the field is left. Any other value, or none: they also show when the field is left after an edit. |
 | `validators` | property | `[]` | `((value, control) => string \| null)[]`, run after the native constraints. |
 | `onInput` / `onChange` | callback | — | `(value: string) => void`, called on every `input` / `change`. |
 | `getValue()` / `setValue(value)` | method | — | Reads / sets the value. `setValue` re-validates without marking the field as edited. |
 | `checkValidity()` | method | — | Returns whether the field is valid, without showing anything. |
 | `reportValidity()` | method | — | Shows the error and focuses the input when it's invalid. |
+| `resetValidation()` | method | — | Back to pristine (not touched, not edited, error hidden), keeping the value. Clear the value before calling it. |
 | `validity` / `validationMessage` / `willValidate` / `form` | property | — | Same as on the input; `validationMessage` includes your overrides. |
 
 Message attributes can use `{min}`, `{max}`, `{minlength}` and `{maxlength}`, filled from the input's attributes: `too-short-message="At least {minlength} characters"`.
@@ -751,13 +771,15 @@ const field = bindField(
   {
     validators: [(value) => (value.includes(' ') ? 'No spaces' : null)],
     messages: { valueMissing: 'Required', tooShort: 'At least {minlength} characters' },
+    showOn: 'blur', // or 'submit': only a submit attempt (or show()) shows errors, never leaving the field
     onStateChange: ({ valid, message, touched, dirty, showError }) => { /* mirror it in your state */ },
   },
 );
 
 field.sync({ control: input, label: labelEl, hints: [], error: errorEl }); // after parts change
 field.show();    // show the error now, as a submit attempt would
-field.reset();   // back to pristine (also happens on its own on form reset)
+field.reset();   // back to pristine, value kept (also happens on its own on form reset)
+field.setOptions({ showOn: 'submit' }); // change any option later
 field.destroy(); // on unmount: removes its listeners and the ARIA it added
 ```
 
@@ -1588,6 +1610,8 @@ The anchor is looked up by `id` in the document (in its own shadow root for an i
 | `offset` | attribute | `8` | Gap to the anchor, in px. |
 | `updatePosition()` | method | — | Recomputes the position (it already follows scroll, resize and size changes). |
 
+Your own subclass of `A11yAnchoredOverlayElement` (`a11y-elements/overlays/core/a11y-anchored-overlay-element`) doesn't trap focus. To trap it while the element has `trap-focus`, extend `withAnchoredFocusTrap(A11yAnchoredOverlayElement)` from `a11y-elements/overlays/core/anchored-focus-trap`, as `<a11y-popover>` does. The trap is kept out of the base class so the tooltip and the menus don't bundle it.
+
 <a id="menus"></a>
 
 #### Menus (`<a11y-dropdown>`, `<a11y-context-menu>`)
@@ -2218,8 +2242,8 @@ Also takes the shared [anchored-overlay](#anchored-overlays) options: `anchor` /
 | Variable | Default |
 | --- | --- |
 | `--a11y-tooltip-border-radius` | `0.35rem` |
-| `--a11y-tooltip-color-background` | `#ffffff` |
-| `--a11y-tooltip-color-text` | `#111827` |
+| `--a11y-tooltip-color-background` | `#111827` |
+| `--a11y-tooltip-color-text` | `#ffffff` |
 | `--a11y-tooltip-content-padding` | `0.35rem 0.6rem` |
 | `--a11y-tooltip-font-size` | `0.85rem` |
 | `--a11y-tooltip-max-width` | `240px` |

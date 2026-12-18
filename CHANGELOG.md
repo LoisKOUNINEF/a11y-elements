@@ -1,5 +1,31 @@
 # Changelog
 
+## 1.6.0
+
+### Features
+
+- `show-errors-on="submit"` on `<a11y-input>`, `<a11y-textarea>` and `<a11y-file-input>`, for a field that's often left empty on purpose, such as a composer for a new note. Leaving the field after an edit no longer shows its error, and on `<a11y-file-input>` neither does a drop or a removal. Only a submit attempt or `reportValidity()` does. Validity doesn't change: an empty `required` field still blocks the submit. Without the attribute, nothing changes. `bindField()` takes the same as the `showOn: 'submit'` option, and exports a new type, `FieldShowOn`.
+
+- `resetValidation()` on the same three elements returns the field to pristine (not touched, not edited, error hidden) and keeps its value. Use it when your code empties a field after a successful submit, without a form reset. Clear the value first, then call it.
+
+### Changes
+
+- `<a11y-tooltip>`: its color variables now paint what they name. `--a11y-tooltip-color-background` is the box (default `#111827`), and `--a11y-tooltip-color-text` is its text (default `#ffffff`). The look doesn't change. A page that set them by their effect, with the background variable holding the text color, swaps its two values.
+
+- `A11yAnchoredOverlayElement` no longer traps focus by itself, and its default `wantsFocusTrap()` no longer reads `trap-focus`. A custom subclass that trapped focus with `trap-focus` now extends `withAnchoredFocusTrap(A11yAnchoredOverlayElement)`, from the new `a11y-elements/overlays/core/anchored-focus-trap`. New protected hook: `createFocusTrap(wrapper)`. `<a11y-popover>` behaves as before.
+
+### Performance
+
+Sizes for `import 'a11y-elements/<entry>'` (esbuild, minified; brotli in parentheses):
+
+- The tooltip, dropdown and context menu no longer bundle the focus trap, which only the popover uses. `<a11y-dropdown>`: 31.0 KB (8.6 KB) → 24.3 KB (6.9 KB).
+- Elements that show no built-in string no longer bundle the strings table, about 1.7 KB each. That covers the tooltip, popover, dropdown, context menu, toolbar, visually-hidden, checkbox, switch, tabs, select, label, focusable, card-link, picture, radio-group, live-region and skeleton.
+- Spinner, avatar, skeleton, progress and blocking-loader no longer bundle the sanitizer, about 3.3 KB each, because they never insert markup. `<a11y-tooltip>`: 28.2 KB (8.1 KB) → 20.4 KB (6.0 KB); `<a11y-spinner>`: 10.7 KB (3.4 KB) → 7.3 KB (2.2 KB).
+
+### Internal
+
+- CI checks each entry's size against `size-budgets.json` (`npm run size`, after `npm run build`), and checks that the modules above stay out of the entries that don't use them.
+
 ## 1.5.0
 
 ### Features

@@ -1,0 +1,203 @@
+{
+  "components/anchor": {
+    "min": 9400,
+    "brotli": 3200
+  },
+  "components/avatar": {
+    "min": 7600,
+    "brotli": 2400,
+    "forbid": [
+      "core/sanitize.js"
+    ]
+  },
+  "components/card-link": {
+    "min": 6100,
+    "brotli": 2100,
+    "forbid": [
+      "core/strings.js"
+    ]
+  },
+  "components/checkbox": {
+    "min": 5000,
+    "brotli": 1600,
+    "forbid": [
+      "core/strings.js"
+    ]
+  },
+  "components/checkbox-group": {
+    "min": 9200,
+    "brotli": 2800
+  },
+  "components/file-input": {
+    "min": 22500,
+    "brotli": 7000
+  },
+  "components/focusable": {
+    "min": 5000,
+    "brotli": 1600,
+    "forbid": [
+      "core/strings.js"
+    ]
+  },
+  "components/input": {
+    "min": 13900,
+    "brotli": 4600
+  },
+  "components/label": {
+    "min": 4400,
+    "brotli": 1400,
+    "forbid": [
+      "core/strings.js"
+    ]
+  },
+  "components/live-region": {
+    "min": 5100,
+    "brotli": 1600,
+    "forbid": [
+      "core/strings.js"
+    ]
+  },
+  "components/picture": {
+    "min": 7800,
+    "brotli": 2400,
+    "forbid": [
+      "core/strings.js"
+    ]
+  },
+  "components/progress": {
+    "min": 7400,
+    "brotli": 2400,
+    "forbid": [
+      "core/sanitize.js"
+    ]
+  },
+  "components/radio-group": {
+    "min": 5600,
+    "brotli": 1800,
+    "forbid": [
+      "core/strings.js"
+    ]
+  },
+  "components/reorder": {
+    "min": 18300,
+    "brotli": 5600
+  },
+  "components/select": {
+    "min": 4800,
+    "brotli": 1600,
+    "forbid": [
+      "core/strings.js"
+    ]
+  },
+  "components/skeleton": {
+    "min": 5400,
+    "brotli": 1700,
+    "forbid": [
+      "core/strings.js",
+      "core/sanitize.js"
+    ]
+  },
+  "components/spinner": {
+    "min": 7400,
+    "brotli": 2300,
+    "forbid": [
+      "core/sanitize.js"
+    ]
+  },
+  "components/switch": {
+    "min": 4900,
+    "brotli": 1600,
+    "forbid": [
+      "core/strings.js"
+    ]
+  },
+  "components/tabs": {
+    "min": 7600,
+    "brotli": 2500,
+    "forbid": [
+      "core/strings.js"
+    ]
+  },
+  "components/textarea": {
+    "min": 13700,
+    "brotli": 4500
+  },
+  "components/toolbar": {
+    "min": 6100,
+    "brotli": 2000,
+    "forbid": [
+      "core/strings.js"
+    ]
+  },
+  "components/tree": {
+    "min": 19400,
+    "brotli": 5800
+  },
+  "components/visually-hidden": {
+    "min": 4200,
+    "brotli": 1300,
+    "forbid": [
+      "core/strings.js"
+    ]
+  },
+  "overlays/blocking-loader": {
+    "min": 15800,
+    "brotli": 4900,
+    "forbid": [
+      "core/sanitize.js"
+    ]
+  },
+  "overlays/context-menu": {
+    "min": 23600,
+    "brotli": 6800,
+    "forbid": [
+      "core/strings.js"
+    ]
+  },
+  "overlays/drawer": {
+    "min": 21600,
+    "brotli": 6300
+  },
+  "overlays/dropdown": {
+    "min": 24300,
+    "brotli": 7000,
+    "forbid": [
+      "core/strings.js"
+    ]
+  },
+  "overlays/emergency-dialog": {
+    "min": 21200,
+    "brotli": 6200
+  },
+  "overlays/floating": {
+    "min": 24500,
+    "brotli": 6800
+  },
+  "overlays/modal": {
+    "min": 21500,
+    "brotli": 6300
+  },
+  "overlays/notification-banner": {
+    "min": 16000,
+    "brotli": 5200
+  },
+  "overlays/popover": {
+    "min": 23200,
+    "brotli": 6700,
+    "forbid": [
+      "core/strings.js"
+    ]
+  },
+  "overlays/snackbar": {
+    "min": 15900,
+    "brotli": 5300
+  },
+  "overlays/tooltip": {
+    "min": 20500,
+    "brotli": 6000,
+    "forbid": [
+      "core/focus-trap.js",
+      "core/strings.js"
+    ]
+  }
+}

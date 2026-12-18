@@ -39,4 +39,49 @@ describe('a11y-textarea', () => {
     expect(counter.querySelector('.a11y-counter__text')!.textContent).toBe('10 / 25');
     expect(counter.querySelector('.a11y-counter__status')!.textContent).toBe('15 characters remaining');
   });
+
+  it('show-errors-on="submit": an emptied composer stays clean when left, a submit flags it', () => {
+    const { el, textarea } = mount(
+      '<a11y-label>Note</a11y-label><textarea required></textarea><a11y-error></a11y-error>',
+      'show-errors-on="submit" value-missing-message="Write something first"',
+    );
+    textarea.value = 'x';
+    textarea.dispatchEvent(new Event('input'));
+    textarea.value = '';
+    textarea.dispatchEvent(new Event('input'));
+    textarea.dispatchEvent(new Event('blur'));
+    expect(textarea.hasAttribute('aria-invalid')).toBe(false);
+
+    textarea.form!.requestSubmit();
+    expect(textarea.getAttribute('aria-invalid')).toBe('true');
+    expect(el.querySelector('a11y-error')!.textContent).toBe('Write something first');
+    expect(document.activeElement).toBe(textarea);
+  });
+
+  it('picks up show-errors-on when it changes', () => {
+    const { el, textarea } = mount('<textarea required></textarea><a11y-error></a11y-error>');
+    el.setAttribute('show-errors-on', 'submit');
+    textarea.value = 'x';
+    textarea.dispatchEvent(new Event('input'));
+    textarea.value = '';
+    textarea.dispatchEvent(new Event('input'));
+    textarea.dispatchEvent(new Event('blur'));
+    expect(textarea.hasAttribute('aria-invalid')).toBe(false);
+  });
+
+  it('after a successful add: clearing the value, then resetValidation(), leaves it pristine and current', () => {
+    const { el, textarea } = mount('<textarea required></textarea><a11y-error></a11y-error>', 'show-errors-on="submit"');
+    textarea.form!.requestSubmit();
+    textarea.value = 'A note';
+    textarea.dispatchEvent(new Event('input'));
+    expect(el.checkValidity()).toBe(true);
+
+    textarea.value = '';
+    el.resetValidation();
+    expect(textarea.hasAttribute('aria-invalid')).toBe(false);
+    expect(el.querySelector('a11y-error')!.hidden).toBe(true);
+    expect((el as any).internals.validity.valueMissing).toBe(true);
+    textarea.dispatchEvent(new Event('blur'));
+    expect(textarea.hasAttribute('aria-invalid')).toBe(false);
+  });
 });

@@ -175,6 +175,67 @@ describe('bindField — error timing', () => {
   });
 });
 
+describe("bindField — showOn: 'submit'", () => {
+  it('never flags the field on blur, even after an edit, but still tracks touched and validity', () => {
+    const { control, parts, binding } = setup('<input required><p class="error"></p>', { showOn: 'submit' });
+    type(control, 'x');
+    type(control, '');
+    blur(control);
+    expect(control.hasAttribute('aria-invalid')).toBe(false);
+    expect(parts.error!.hidden).toBe(true);
+    expect(binding.state).toMatchObject({ touched: true, dirty: true, valid: false, showError: false });
+    expect(control.validity.valid).toBe(false);
+  });
+
+  it('shows the error on a submit attempt, then updates it live as with blur', () => {
+    const { form, control, parts, binding } = setup('<input required><p class="error"></p>', {
+      showOn: 'submit',
+      messages: { valueMissing: 'Required' },
+    });
+    expect(form.checkValidity()).toBe(false);
+    expect(control.getAttribute('aria-invalid')).toBe('true');
+    expect(parts.error!.textContent).toBe('Required');
+
+    type(control, 'fixed');
+    expect(control.hasAttribute('aria-invalid')).toBe(false);
+    expect(binding.state.showError).toBe(false);
+
+    type(control, '');
+    expect(control.getAttribute('aria-invalid')).toBe('true');
+    expect(parts.error!.textContent).toBe('Required');
+  });
+
+  it('show() shows the error', () => {
+    const { control, binding } = setup('<input required><p class="error"></p>', { showOn: 'submit' });
+    expect(binding.show().showError).toBe(true);
+    expect(control.getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it('takes effect through setOptions after creation, and back', () => {
+    const { control, binding } = setup('<input required><p class="error"></p>');
+    binding.setOptions({ showOn: 'submit' });
+    type(control, 'x');
+    type(control, '');
+    blur(control);
+    expect(binding.state.showError).toBe(false);
+
+    binding.setOptions({ showOn: 'blur' });
+    expect(binding.state.showError).toBe(false); // waits for the next blur
+    blur(control);
+    expect(binding.state.showError).toBe(true);
+  });
+
+  it('keeps an error already shown when switched to submit', () => {
+    const { control, binding } = setup('<input required><p class="error"></p>');
+    type(control, 'x');
+    type(control, '');
+    blur(control);
+    binding.setOptions({ showOn: 'submit' });
+    expect(binding.state.showError).toBe(true);
+    expect(control.getAttribute('aria-invalid')).toBe('true');
+  });
+});
+
 describe('bindField — validation', () => {
   it('runs validators after the native constraints, and blocks the form through setCustomValidity', () => {
     const noAdmin = vi.fn((value: string) => (value === 'admin' ? 'Pick another name' : null));

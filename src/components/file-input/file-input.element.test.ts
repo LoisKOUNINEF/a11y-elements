@@ -347,6 +347,18 @@ describe('a11y-file-input', () => {
       expect(el.querySelector<HTMLElement>('a11y-error')!.hidden).toBe(false);
     });
 
+    it('with show-errors-on="submit", removing the last file shows nothing until a submit attempt', () => {
+      const { el, form, input } = mount(FIELD.replace('multiple', 'multiple required'), 'show-errors-on="submit"');
+      pick(input, [file('a.pdf')]);
+      removeButtons(el)[0]!.click();
+      input.dispatchEvent(new Event('blur'));
+      expect(input.hasAttribute('aria-invalid')).toBe(false);
+      expect(el.checkValidity()).toBe(false);
+      form.requestSubmit();
+      expect(input.getAttribute('aria-invalid')).toBe('true');
+      expect(states(el)).toContain('user-invalid');
+    });
+
     it('disables the remove buttons with the input', async () => {
       const { el, input } = mount();
       pick(input, [file('a.pdf')]);

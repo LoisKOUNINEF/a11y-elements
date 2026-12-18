@@ -1,5 +1,8 @@
 import { isRaw, rawNodes, type Markup } from './host.js';
+import { setAttrs, type AttrValue } from './dom-nodes.js';
 import { call, doc } from './safe-dom.js';
+
+export { setAttrs, type AttrValue };
 
 /** Content for an element: a string is text, `Markup` is markup (`raw()`, or a host's own type), a `Node` goes in as is. */
 export type Content = string | number | Node | Markup;
@@ -7,8 +10,6 @@ export type Content = string | number | Node | Markup;
 /** A `h()` child or `appendContent()` item: `null`/`undefined`/`false` add nothing, so `cond && h(…)` works inline. */
 export type Child = Content | null | undefined | false;
 
-/** An attribute value: `true` sets it bare (`disabled`), `null`/`undefined`/`false` leave it out, anything else is stringified. */
-export type AttrValue = string | number | boolean | null | undefined;
 
 /**
  * Appends `children` to `parent`, in order. Strings and numbers become text
@@ -42,13 +43,4 @@ export function h(tag: string, attrs?: Record<string, AttrValue> | null, ...chil
   setAttrs(el, attrs);
   appendContent(el, ...children);
   return el;
-}
-
-/** Sets each attribute of `attrs` on `el` — `true` bare — and removes those that are `null`/`undefined`/`false`. */
-export function setAttrs(el: Element, attrs?: Record<string, AttrValue> | null): void {
-  if (!attrs) return;
-  for (const [name, value] of Object.entries(attrs)) {
-    if (value == null || value === false) el.removeAttribute(name);
-    else el.setAttribute(name, value === true ? '' : String(value));
-  }
 }

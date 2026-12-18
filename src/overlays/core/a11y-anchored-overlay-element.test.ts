@@ -1,8 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { A11yAnchoredOverlayElement } from './a11y-anchored-overlay-element.js';
+import { withAnchoredFocusTrap } from './anchored-focus-trap.js';
 
 class TestAnchored extends A11yAnchoredOverlayElement {}
 customElements.define('test-anchored-overlay', TestAnchored);
+
+class TestTrapped extends withAnchoredFocusTrap(A11yAnchoredOverlayElement) {}
+customElements.define('test-anchored-trapped', TestTrapped);
 
 let anchor: HTMLButtonElement;
 
@@ -260,5 +264,42 @@ describe('A11yAnchoredOverlayElement — lifecycle regressions', () => {
     const spy = vi.spyOn(el, 'updatePosition');
     el.setAttribute('placement', 'top');
     expect(spy).toHaveBeenCalled();
+  });
+});
+
+describe('focus trap', () => {
+  function mountWith(tag: string): HTMLElement & { open: boolean } {
+    const el = document.createElement(tag) as HTMLElement & { open: boolean };
+    el.setAttribute('anchor', 'trigger');
+    el.setAttribute('trap-focus', '');
+    el.innerHTML = '<button>OK</button>';
+    document.body.appendChild(el);
+    return el;
+  }
+
+  it('the base class has none: trap-focus is ignored, and Escape closes it directly', () => {
+    const el = mountWith('test-anchored-overlay');
+    anchor.focus();
+    el.open = true;
+    expect(document.activeElement).toBe(anchor);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(el.open).toBe(false);
+  });
+
+  it('withAnchoredFocusTrap() traps focus while trap-focus is set, and Escape closes it', () => {
+    const el = mountWith('test-anchored-trapped');
+    anchor.focus();
+    el.open = true;
+    expect(document.activeElement).toBe(el.querySelector('button'));
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(el.open).toBe(false);
+  });
+
+  it('withAnchoredFocusTrap() without trap-focus: no trap', () => {
+    const el = mountWith('test-anchored-trapped');
+    el.removeAttribute('trap-focus');
+    anchor.focus();
+    el.open = true;
+    expect(document.activeElement).toBe(anchor);
   });
 });

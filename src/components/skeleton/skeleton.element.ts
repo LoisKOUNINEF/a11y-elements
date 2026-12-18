@@ -1,5 +1,5 @@
 import { A11yElement } from '../../core/a11y-element.js';
-import { h } from '../../core/dom.js';
+import { el } from '../../core/dom-nodes.js';
 
 /** More would only cost DOM: a placeholder hints at a shape, it doesn't mirror the content line by line. */
 const MAX_LINES = 50;
@@ -44,7 +44,7 @@ export class SkeletonElement extends A11yElement {
 
   protected override render(): Node[] {
     if (this.variant === 'text' && this.lines > 1) {
-      return Array.from({ length: this.lines }, () => h('span', { class: 'a11y-skeleton__line' }));
+      return Array.from({ length: this.lines }, () => el('span', { class: 'a11y-skeleton__line' }));
     }
     return [];
   }

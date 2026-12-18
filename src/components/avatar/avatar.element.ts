@@ -1,6 +1,6 @@
 import { A11yElement } from '../../core/a11y-element.js';
 import { getString } from '../../core/strings.js';
-import { h, setAttrs } from '../../core/dom.js';
+import { el, setAttrs } from '../../core/dom-nodes.js';
 
 export type AvatarShape = 'circle' | 'square';
 
@@ -16,8 +16,8 @@ export class AvatarElement extends A11yElement {
   /** Set when the `src` image fails to load, until a new render (e.g. `src` changing) clears it. */
   private _imgFailed = false;
   /** Created once and patched on every render, so a render that keeps the same `src` never reloads the image. */
-  private _img = h('img', { class: 'a11y-avatar__img', loading: 'lazy', decoding: 'async' });
-  private _initials = h('span', { class: 'a11y-avatar__initials', 'aria-hidden': 'true' });
+  private _img = el('img', { class: 'a11y-avatar__img', loading: 'lazy', decoding: 'async' });
+  private _initials = el('span', { class: 'a11y-avatar__initials', 'aria-hidden': 'true' });
 
   get alt(): string {
     return this.stringAttr('alt');

@@ -129,10 +129,6 @@ export class TooltipElement extends A11yAnchoredOverlayElement {
     return !(this.textContent ?? '').trim();
   }
 
-  protected override wantsFocusTrap(): boolean {
-    return false;
-  }
-
   protected override onConnect(): void {
     if (!this.id) this.id = nextId('a11y-tooltip');
     trackInputModality();

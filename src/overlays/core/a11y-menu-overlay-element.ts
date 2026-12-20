@@ -70,11 +70,6 @@ export abstract class A11yMenuOverlayElement extends A11yAnchoredOverlayElement 
   private _typeahead = '';
   private _typeaheadTimer: ReturnType<typeof setTimeout> | undefined;
 
-  /** Menus always use roving tabindex, never a focus trap. */
-  protected override wantsFocusTrap(): boolean {
-    return false;
-  }
-
   protected override createWrapper(): HTMLElement {
     const el = super.createWrapper();
     el.setAttribute('role', 'menu');

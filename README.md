@@ -978,6 +978,7 @@ Wraps your radios in a `<fieldset>` with a `<legend>`. Give every radio the same
 | `--a11y-radio-group-color-primary` | `#2563eb` |
 | `--a11y-radio-group-color-text` | `#111827` |
 | `--a11y-radio-group-color-text-muted` | `#6b7280` |
+| `--a11y-radio-group-direction` | `column` (`row` lays the options side by side; the legend stays above) |
 | `--a11y-radio-group-disabled-opacity` | `0.6` |
 | `--a11y-radio-group-focus-outline-offset` | `2px` |
 | `--a11y-radio-group-focus-outline-width` | `2px` |
@@ -990,6 +991,7 @@ Wraps your radios in a `<fieldset>` with a `<legend>`. Give every radio the same
 | `--a11y-radio-group-legend-margin-bottom` | `0.5rem` |
 | `--a11y-radio-group-option-gap` | `0.5rem` |
 | `--a11y-radio-group-options-gap` | `0.5rem` |
+| `--a11y-radio-group-wrap` | `nowrap` (`wrap` lets a row break onto more lines) |
 
 </details>
 

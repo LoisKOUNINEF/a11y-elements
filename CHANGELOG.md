@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.7.0
+
+### Features
+
+- `<a11y-radio-group>`: two new CSS variables, `--a11y-radio-group-direction` (default `column`) and `--a11y-radio-group-wrap` (default `nowrap`). Set the first to `row` to put a short group on one line, without overriding `.a11y-radio-group`. The legend stays above the options, and the arrow keys work as before.
+
 ## 1.6.0
 
 ### Features

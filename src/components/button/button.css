@@ -1,0 +1,34 @@
+/* Transparent wrapper: the real <button> it enhances keeps its own layout and look.
+   Only the two states this element adds are styled, through --a11y-button-* tokens
+   that fall back to the shared ones, so one theme styles the page's buttons and the
+   widgets alike. */
+a11y-button {
+  display: contents;
+}
+
+/* Unavailable (disabled-reason, or an aria-disabled the consumer set): still focusable. */
+a11y-button:not([busy]) > button[aria-disabled="true"] {
+  background-color: var(--a11y-button-color-disabled-bg, var(--a11y-color-surface-disabled, #e5e7eb));
+  color: var(--a11y-button-color-disabled-text, var(--a11y-color-text-disabled, #6b7280));
+  border-color: var(--a11y-button-color-disabled-border, var(--a11y-color-border, #d1d5db));
+  cursor: var(--a11y-button-disabled-cursor, not-allowed);
+}
+
+/* Busy: the button keeps its look, with a spinner after its content. */
+a11y-button[busy] > button {
+  cursor: var(--a11y-button-busy-cursor, progress);
+}
+
+a11y-button[busy] > button::after {
+  content: "";
+  display: inline-block;
+  box-sizing: border-box;
+  width: var(--a11y-button-spinner-size, 1em);
+  height: var(--a11y-button-spinner-size, 1em);
+  margin-inline-start: var(--a11y-button-spinner-gap, 0.5em);
+  vertical-align: -0.125em;
+  border: var(--a11y-button-spinner-thickness, 2px) solid var(--a11y-button-spinner-color, currentColor);
+  border-inline-end-color: transparent;
+  border-radius: 50%;
+  animation: var(--a11y-button-spinner-animation-name, a11y-spinner-spin) var(--a11y-button-spinner-duration, 0.8s) linear infinite;
+}

@@ -10,6 +10,7 @@ import { expect, test, type Page } from '@playwright/test';
 const FIXTURES: Record<string, string> = {
   anchor: `<a11y-anchor><a href="#x">Jump</a></a11y-anchor><p id="x">X</p>`,
   avatar: `<a11y-avatar alt="Jane Doe" initials="JD" size="3rem"></a11y-avatar><a11y-avatar alt="John Roe" initials="JR" shape="square"></a11y-avatar>`,
+  button: `<a11y-button disabled-reason="Not yet."><button type="button">Copy</button></a11y-button><a11y-button busy><button type="button">Pay</button></a11y-button>`,
   'card-link': `<a11y-card-link describe><div class="card"><h3><a href="#a">Why?</a></h3><p data-card-description>Because.</p></div></a11y-card-link>`,
   checkbox: `<a11y-checkbox label="Accept terms"><input type="checkbox" required></a11y-checkbox>`,
   'checkbox-group': `<a11y-checkbox-group legend="Toppings" select-all>
@@ -80,9 +81,10 @@ function snapshot(page: Page, shadowHost?: string): Promise<string[]> {
       await Promise.all(transitions.map((a) => a.finished.catch(() => {})));
       await new Promise((r) => setTimeout(r, 100));
     }
-    // Per element: document.getAnimations() doesn't reach into shadow roots.
+    // Per element: document.getAnimations() doesn't reach into shadow roots. `subtree: true`
+    // also reaches the element's ::before/::after (an animation met twice is just paused twice).
     for (const el of root.querySelectorAll('*')) {
-      for (const a of el.getAnimations({ subtree: false })) {
+      for (const a of el.getAnimations({ subtree: true })) {
         a.pause();
         a.currentTime = 0;
       }

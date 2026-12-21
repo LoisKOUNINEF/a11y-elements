@@ -11,6 +11,7 @@ Framework-agnostic accessibility Custom Elements (Web Components). A behavior la
 
 - [`<a11y-anchor>`](#a11y-anchor)
 - [`<a11y-avatar>`](#a11y-avatar)
+- [`<a11y-button>`](#a11y-button)
 - [`<a11y-card-link>`](#a11y-card-link)
 - [`<a11y-checkbox>`](#a11y-checkbox)
 - [`<a11y-checkbox-group>`](#a11y-checkbox-group)
@@ -244,6 +245,7 @@ setStrings({
 | `reorderMoved` | `{name} moved to position {position} of {count}.` | a move button, or a drag | — |
 | `treeSelectedCount` | `{count} selected` | a range or select all in `<a11y-tree selection="multiple">` | — |
 | `treeItemSelected` / `treeItemDeselected` | `{name} selected` / `{name} deselected` | a toggle in `<a11y-tree selection="multiple">` | — |
+| `working` | `Working…` | what `<a11y-button>` announces when it becomes `busy` | `busy-label` |
 
 * An instance attribute wins over `setStrings()`, which wins over the default. Keys you leave out keep their current value.
 * Elements already on the page update right away, so calling it again on a language switch is enough.
@@ -342,6 +344,53 @@ The initials are set in Arial rather than the page font, so they fit the circle 
 | `--a11y-avatar-font-weight` | `600` |
 | `--a11y-avatar-initials-letter-spacing` | `0.05em` |
 | `--a11y-avatar-size` | `2.5rem` |
+
+</details>
+
+### `a11y-button`
+
+Enhances one real `<button>`, its direct child, with two states a native button can't express accessibly. The button stays the button: its look, content, `type` and listeners are yours.
+
+* **Unavailable, with a reason** (`disabled-reason`). `disabled` takes a button out of the tab order, so keyboard and screen-reader users never find it or learn why it can't be used. This keeps it focusable instead, with `aria-disabled="true"` and the reason as its description (a visually hidden sibling linked through `aria-describedby`, after any ids you set). A click does nothing, and neither do Enter, Space or a form's implicit submission (Enter in a field), which all go through `click`: it's stopped in the capture phase on `<a11y-button>`, before your listeners, and its default is prevented.
+* **Busy** (`busy`). Unavailable the same way, so there's no double submit, with `aria-busy="true"`, a spinner drawn after the button's content (a CSS `::after`, so nothing is added to its name), and one polite announcement each time it starts.
+
+Without either attribute, the button is left as you wrote it. An `aria-disabled` you set yourself is kept, and styled as unavailable. For a toggle, put `aria-pressed` on the button and flip it in your click handler: no wrapper needed.
+
+```html
+<a11y-button disabled-reason="Type or paste JSON first.">
+    <button type="button">Copy</button>
+</a11y-button>
+
+<a11y-button busy busy-label="Redirecting to checkout…">
+    <button type="submit">Pay</button>
+</a11y-button>
+```
+
+| Name | Kind | Default | Description |
+| --- | --- | --- | --- |
+| `disabled-reason` | attribute / property (`disabledReason`) | — | Makes the button unavailable and describes why. Empty or absent: available. |
+| `busy` | attribute / property | absent | Makes the button unavailable, sets `aria-busy` and shows the spinner. |
+| `busy-label` | attribute | `Working…` | What's announced when `busy` starts. |
+| `unavailable` | property (read-only) | — | Whether clicks are blocked (`busy` or a reason). |
+
+A `<button>` with no accessible name (no text, `aria-label`, `aria-labelledby` or `title`), such as an icon button, logs a console warning.
+
+<details>
+<summary>CSS variables</summary>
+
+| Variable | Default |
+| --- | --- |
+| `--a11y-button-busy-cursor` | `progress` |
+| `--a11y-button-color-disabled-bg` | `#e5e7eb` (`--a11y-color-surface-disabled`) |
+| `--a11y-button-color-disabled-border` | `#d1d5db` (`--a11y-color-border`) |
+| `--a11y-button-color-disabled-text` | `#6b7280` (`--a11y-color-text-disabled`) |
+| `--a11y-button-disabled-cursor` | `not-allowed` |
+| `--a11y-button-spinner-animation-name` | `a11y-spinner-spin` |
+| `--a11y-button-spinner-color` | `currentColor` |
+| `--a11y-button-spinner-duration` | `0.8s` |
+| `--a11y-button-spinner-gap` | `0.5em` |
+| `--a11y-button-spinner-size` | `1em` |
+| `--a11y-button-spinner-thickness` | `2px` |
 
 </details>
 

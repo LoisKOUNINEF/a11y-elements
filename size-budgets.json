@@ -10,6 +10,13 @@
       "core/sanitize.js"
     ]
   },
+  "components/button": {
+    "min": 9900,
+    "brotli": 3300,
+    "forbid": [
+      "core/sanitize.js"
+    ]
+  },
   "components/card-link": {
     "min": 6100,
     "brotli": 2100,
@@ -174,7 +181,7 @@
     "brotli": 6800
   },
   "overlays/modal": {
-    "min": 21500,
+    "min": 21600,
     "brotli": 6300
   },
   "overlays/notification-banner": {

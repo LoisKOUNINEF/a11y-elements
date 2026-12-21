@@ -6,6 +6,7 @@
  */
 export { AnchorElement } from './components/anchor/define.js';
 export { AvatarElement } from './components/avatar/define.js';
+export { ButtonElement } from './components/button/define.js';
 export { CardLinkElement } from './components/card-link/define.js';
 export { CheckboxGroupElement } from './components/checkbox-group/define.js';
 export { CheckboxElement } from './components/checkbox/define.js';

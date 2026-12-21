@@ -4,6 +4,8 @@
 
 ### Features
 
+- New `<a11y-button>`, an enhancer for one native `<button>`, like `<a11y-anchor>` for links. `disabled-reason="…"` makes the button unavailable but keeps it focusable: it gets `aria-disabled="true"` and the reason as its description, and clicks, Enter, Space and a form's implicit submission do nothing. `busy` does the same with `aria-busy`, a CSS spinner and one announcement. The look of both states comes from `--a11y-button-*` variables, which fall back to the shared `--a11y-color-surface-disabled` and `--a11y-color-text-disabled`. Load it from `a11y-elements/components/button`, with `a11y-elements/css/button.css` for its styles.
+
 - `<a11y-radio-group>`: two new CSS variables, `--a11y-radio-group-direction` (default `column`) and `--a11y-radio-group-wrap` (default `nowrap`). Set the first to `row` to put a short group on one line, without overriding `.a11y-radio-group`. The legend stays above the options, and the arrow keys work as before.
 
 ## 1.6.0

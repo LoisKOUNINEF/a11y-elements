@@ -10,7 +10,6 @@ export type Content = string | number | Node | Markup;
 /** A `h()` child or `appendContent()` item: `null`/`undefined`/`false` add nothing, so `cond && h(…)` works inline. */
 export type Child = Content | null | undefined | false;
 
-
 /**
  * Appends `children` to `parent`, in order. Strings and numbers become text
  * nodes (never parsed), `Markup` is parsed with `parent` as context.

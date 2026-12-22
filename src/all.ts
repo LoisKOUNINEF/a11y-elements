@@ -42,5 +42,5 @@ export { NotificationBannerElement, type NotificationBannerOptions, showNotifica
 export { PopoverElement } from './overlays/popover/define.js';
 export { SnackbarElement, type NotifyOptions, notify } from './overlays/snackbar/define.js';
 export { TooltipElement } from './overlays/tooltip/define.js';
-export * from './overlays/core/zero-build-exports.js';
+export * from './core/overlay-zero-build-exports.js';
 export { bindField } from './core/field.js';

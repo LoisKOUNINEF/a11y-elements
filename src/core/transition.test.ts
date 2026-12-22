@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { whenTransitionDone } from './transition.js';
+import { TransitionedHide } from './transitioned-hide.js';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -76,5 +77,54 @@ describe('whenTransitionDone', () => {
     el.dispatchEvent(new Event('transitionend'));
     vi.advanceTimersByTime(1000);
     expect(done).not.toHaveBeenCalled();
+  });
+});
+
+describe('TransitionedHide', () => {
+  it('finishes at once when immediate, without leaving', () => {
+    const hide = new TransitionedHide();
+    const finish = vi.fn();
+    const leave = vi.fn();
+    hide.start(box('transition-duration: 0.3s'), finish, { immediate: true, leave });
+    expect(finish).toHaveBeenCalledTimes(1);
+    expect(leave).not.toHaveBeenCalled();
+    expect(hide.pending).toBe(false);
+  });
+
+  it('finishes at once when there is no transition, and is no longer pending', () => {
+    const hide = new TransitionedHide();
+    const finish = vi.fn();
+    const leave = vi.fn();
+    hide.start(box(), finish, { leave });
+    expect(leave).toHaveBeenCalledTimes(1);
+    expect(finish).toHaveBeenCalledTimes(1);
+    expect(hide.pending).toBe(false);
+  });
+
+  it('waits for the transition after leaving; flush() finishes once, early', () => {
+    vi.useFakeTimers();
+    const el = box('transition-duration: 0.3s');
+    const hide = new TransitionedHide();
+    const finish = vi.fn();
+    hide.start(el, finish, { leave: () => el.classList.remove('open') });
+    expect(hide.pending).toBe(true);
+    expect(finish).not.toHaveBeenCalled();
+    hide.flush();
+    expect(finish).toHaveBeenCalledTimes(1);
+    expect(hide.pending).toBe(false);
+    el.dispatchEvent(new Event('transitionend'));
+    vi.advanceTimersByTime(1000);
+    hide.flush();
+    expect(finish).toHaveBeenCalledTimes(1); // the wait was cancelled
+  });
+
+  it('finishes when the transition ends', () => {
+    const el = box('transition-duration: 0.3s');
+    const hide = new TransitionedHide();
+    const finish = vi.fn();
+    hide.start(el, finish, { leave: () => {} });
+    el.dispatchEvent(new Event('transitionend'));
+    expect(finish).toHaveBeenCalledTimes(1);
+    expect(hide.pending).toBe(false);
   });
 });

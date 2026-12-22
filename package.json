@@ -1,6 +1,6 @@
 {
   "name": "a11y-elements",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "description": "Framework-agnostic accessibility Custom Elements (Web Components) — behavior, not a themed UI kit.",
   "type": "module",
   "license": "MIT",
@@ -94,6 +94,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint .",
+    "test:coverage": "vitest run --coverage",
     "validate:pack": "npm run build && publint",
     "prepublishOnly": "npm run typecheck && npm run test && npm run build",
     "test:e2e": "npm run build && playwright test",
@@ -105,14 +107,17 @@
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "^1.64.1",
+    "@stylistic/eslint-plugin": "^6.1.0",
     "@types/node": "^22.10.2",
     "@vitest/coverage-v8": "^2.1.9",
     "esbuild": "^0.27.7",
+    "eslint": "^10.17.0",
     "jsdom": "^25.0.1",
     "linkedom": "^0.18.15",
     "publint": "^0.2.12",
     "tsup": "^8.3.5",
     "typescript": "^5.7.2",
+    "typescript-eslint": "^8.77.0",
     "vitest": "^2.1.8"
   }
 }

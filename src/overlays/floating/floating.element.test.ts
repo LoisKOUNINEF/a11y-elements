@@ -231,6 +231,63 @@ describe('a11y-floating — controls mode', () => {
     expect(dropdown.anchorElement).toBeNull();
   });
 
+  it('wires a target rendered after it, as a framework mounting it later would', async () => {
+    const el = mount({ controls: 'nav' });
+    const trigger = el.querySelector('button')!;
+    expect(trigger.hasAttribute('aria-controls')).toBe(false);
+    const drawer = mountDrawer();
+    await flush();
+    expect(trigger.getAttribute('aria-controls')).toBe('nav');
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    trigger.click();
+    expect(drawer.open).toBe(true);
+  });
+
+  it('follows a target replaced by a new element with the same id, and unwires when it goes', async () => {
+    const first = mountDrawer();
+    const el = mount({ controls: 'nav' });
+    const trigger = el.querySelector('button')!;
+    first.remove();
+    await flush();
+    expect(trigger.hasAttribute('aria-controls')).toBe(false);
+    const second = mountDrawer();
+    await flush();
+    expect(trigger.getAttribute('aria-controls')).toBe('nav');
+    trigger.click();
+    expect(second.open).toBe(true);
+    expect(first.open).toBe(false);
+  });
+
+  it('follows a trigger re-rendered inside it', async () => {
+    const drawer = mountDrawer();
+    const el = mount({ controls: 'nav' });
+    const old = el.querySelector('button')!;
+    el.innerHTML = '<button>Menu</button>';
+    await flush();
+    const trigger = el.querySelector('button')!;
+    expect(trigger.getAttribute('aria-controls')).toBe('nav');
+    expect(old.hasAttribute('aria-controls')).toBe(false);
+    trigger.click();
+    expect(drawer.open).toBe(true);
+  });
+
+  it('stops following once it leaves controls mode or the page', async () => {
+    const el = mount({ controls: 'nav' });
+    el.setAttribute('expandable', '');
+    el.removeAttribute('controls'); // controls wins over expandable
+    mountDrawer();
+    await flush();
+    expect(document.querySelector('[aria-controls="nav"]')).toBeNull();
+
+    document.getElementById('nav')!.remove();
+    const other = mount({ controls: 'nav' });
+    const trigger = other.querySelector('button')!;
+    other.remove();
+    mountDrawer();
+    await flush();
+    expect(trigger.hasAttribute('aria-controls')).toBe(false);
+  });
+
   it('does nothing without a target or a trigger', () => {
     const el = mount({ controls: 'missing' });
     expect(el.querySelector('button')!.hasAttribute('aria-controls')).toBe(false);
@@ -380,6 +437,16 @@ describe('a11y-floating — expandable mode', () => {
     expect(el.querySelector('.a11y-floating-panel-close')!.getAttribute('aria-label')).toBe('Hide help');
   });
 
+  it('skips controls Tab cannot reach when it focuses the first one: hidden, inert, disabled, negative tabindex', () => {
+    const el = mount(
+      { expandable: '', label: 'Tip' },
+      `<div hidden><button>Hidden</button></div><div inert><button>Inert</button></div>
+       <fieldset disabled><button>Off</button></fieldset><button tabindex="-2">Out</button><button id="real">Real</button>`,
+    );
+    el.expand();
+    expect(document.activeElement).toBe(el.querySelector('#real'));
+  });
+
   it('focuses the close button when the panel has nothing else to focus', () => {
     const el = mount({ expandable: '', label: 'Tip' }, '<p>Just text</p>');
     el.expand();
@@ -484,7 +551,7 @@ describe('a11y-floating — expandable mode', () => {
     });
   });
 
-  it('a click outside whose propagation the page stops leaves the panel expanded', async () => {
+  it('collapses on a click outside even when the page stops its propagation, like the browser light dismiss', async () => {
     const outside = document.createElement('button');
     outside.addEventListener('click', (e) => e.stopPropagation());
     document.body.appendChild(outside);
@@ -492,8 +559,6 @@ describe('a11y-floating — expandable mode', () => {
     el.expand();
     await flush();
     outside.click();
-    expect(el.expanded).toBe(true);
-    document.body.click();
     expect(el.expanded).toBe(false);
   });
 

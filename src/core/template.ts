@@ -34,7 +34,7 @@ const TRUSTED_HTML: unique symbol = Symbol.for('a11y-elements/raw-trusted-html')
 /** Set by `trustedRaw()`: insert unsanitized. */
 const TRUSTED: unique symbol = Symbol.for('a11y-elements/raw-trusted');
 
-class Markup implements Raw {
+class RawMarkup implements Raw {
   readonly [RAW] = true;
   readonly [SOURCE]: string;
   readonly [TRUSTED]: boolean;
@@ -63,7 +63,7 @@ class Markup implements Raw {
  * (`name="createElement"`, `name="action"`, `id="body"`, …).
  */
 export function raw(value: string): Raw {
-  return new Markup(value == null ? '' : String(value), false);
+  return new RawMarkup(value == null ? '' : String(value), false);
 }
 
 /**
@@ -76,8 +76,8 @@ export function raw(value: string): Raw {
  * covers `raw()`, which it sanitizes.
  */
 export function trustedRaw(value: string | TrustedHTML): Raw {
-  if (isTrustedHTML(value)) return new Markup(String(value), true, value);
-  return new Markup(value == null ? '' : String(value), true);
+  if (isTrustedHTML(value)) return new RawMarkup(String(value), true, value);
+  return new RawMarkup(value == null ? '' : String(value), true);
 }
 
 export function isRaw(value: unknown): value is Raw {

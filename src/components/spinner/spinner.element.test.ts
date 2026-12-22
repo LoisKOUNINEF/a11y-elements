@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import type { SpinnerElement } from './spinner.element.js';
 import './define.js';
 import { resetStrings, setStrings } from '../../core/strings.js';
 
@@ -122,5 +123,21 @@ describe('a11y-spinner — translated label', () => {
     el.remove();
     setStrings({ loading: 'Chargement' });
     expect(el.getAttribute('aria-label')).toBe('Loading');
+  });
+});
+
+describe('a11y-spinner — style properties', () => {
+  it('reflect their attributes both ways, and an empty value removes it', () => {
+    const el = document.createElement('a11y-spinner') as SpinnerElement;
+    document.body.append(el);
+    expect(el.size).toBeUndefined();
+    el.size = '2rem';
+    expect(el.getAttribute('size')).toBe('2rem');
+    expect(el.style.getPropertyValue('--a11y-spinner-size')).toBe('2rem');
+    el.setAttribute('thickness', '3px');
+    expect(el.thickness).toBe('3px');
+    el.size = '';
+    expect(el.hasAttribute('size')).toBe(false);
+    el.remove();
   });
 });

@@ -65,11 +65,11 @@ export class CheckboxGroupElement extends A11yWrapperElement implements ValueEle
   private _ariaLabel: string | null = null;
 
   private _fieldset(): HTMLFieldSetElement | null {
-    return this.querySelector('fieldset.a11y-checkbox-group');
+    return this.querySelector(':scope > fieldset.a11y-checkbox-group');
   }
 
   private _selectAllInput(): HTMLInputElement | null {
-    return this._fieldset()?.querySelector<HTMLInputElement>(`.${SELECT_ALL_INPUT_CLASS}`) ?? null;
+    return this._fieldset()?.querySelector<HTMLInputElement>(`:scope > .a11y-checkbox-group__select-all > .${SELECT_ALL_INPUT_CLASS}`) ?? null;
   }
 
   private _options(): HTMLInputElement[] {
@@ -116,11 +116,9 @@ export class CheckboxGroupElement extends A11yWrapperElement implements ValueEle
     );
   }
 
-
-
   /** Builds/removes the select-all `<label>` and keeps it right after the legend (or first). */
   private _syncSelectAllControl(fieldset: HTMLFieldSetElement): void {
-    let wrapper = fieldset.querySelector<HTMLLabelElement>('.a11y-checkbox-group__select-all');
+    let wrapper = fieldset.querySelector<HTMLLabelElement>(':scope > .a11y-checkbox-group__select-all');
     if (!this.boolAttr('select-all')) {
       wrapper?.remove();
       return;
@@ -137,7 +135,7 @@ export class CheckboxGroupElement extends A11yWrapperElement implements ValueEle
       wrapper.append(input, span);
     }
 
-    const legend = fieldset.querySelector('.a11y-checkbox-group__legend');
+    const legend = fieldset.querySelector(':scope > .a11y-checkbox-group__legend');
     const expectedPrevious = legend ?? null;
     if (wrapper.parentElement !== fieldset || wrapper.previousElementSibling !== expectedPrevious) {
       if (legend) legend.after(wrapper);

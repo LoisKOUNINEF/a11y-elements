@@ -25,6 +25,18 @@ describe('confirmDialog', () => {
     expect(wrapper.querySelector('.a11y-confirm__message')!.textContent).toBe('This can’t be undone.');
   });
 
+  it('is an alertdialog described by its message, and has no description without one', () => {
+    void confirmDialog({ title: 'Delete all notes?', message: 'This can’t be undone.' });
+    let wrapper = document.querySelector('.a11y-modal-wrapper')!;
+    expect(wrapper.getAttribute('role')).toBe('alertdialog');
+    expect(wrapper.getAttribute('aria-describedby')).toBe(wrapper.querySelector('.a11y-confirm__message')!.id);
+    document.body.innerHTML = '';
+    void confirmDialog({ title: 'Delete?' });
+    wrapper = document.querySelector('.a11y-modal-wrapper')!;
+    expect(wrapper.getAttribute('role')).toBe('alertdialog');
+    expect(wrapper.hasAttribute('aria-describedby')).toBe(false);
+  });
+
   it('escapes a plain message, keeps raw() markup and inserts a Node as is', () => {
     void confirmDialog({ title: 'A', message: '<b>x</b>' });
     expect(document.querySelector('.a11y-confirm__message b')).toBeNull();

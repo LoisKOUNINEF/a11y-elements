@@ -116,6 +116,117 @@
         </li>
       </ol>
 
+      <h2>New-tab links</h2>
+      <p>Tab to each link; don't activate it. Each should be read with its own name, then "opens in new tab", as one name, not after a pause as a description.</p>
+      <h3 id="links-card">Release notes</h3>
+      <ol start="23">
+        <li>
+          <a11y-anchor><a href="https://example.com/" target="_blank">Docs <abbr title="Application programming interface">API</abbr></a></a11y-anchor>
+          <span class="expect">Expected: "Docs API (opens in new tab), link".</span>
+        </li>
+        <li>
+          <a11y-anchor><a href="https://example.com/m" target="_blank"><img alt="Mastodon" width="24" height="24" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='10' fill='%236364ff'/%3E%3C/svg%3E"></a></a11y-anchor>
+          <span class="expect">An image link. Expected: "Mastodon (opens in new tab), link", not a URL. Some readers add "image".</span>
+        </li>
+        <li>
+          <a11y-anchor><a href="https://example.com/r" target="_blank" aria-labelledby="links-card">Read</a></a11y-anchor>
+          <span class="expect">Named by the heading above. Expected: "Release notes (opens in new tab), link".</span>
+        </li>
+        <li>
+          <a11y-anchor><a href="https://example.com/o" target="_blank" aria-label="Own label">Visible text</a></a11y-anchor>
+          <span class="expect">Expected: "Own label (opens in new tab), link".</span>
+        </li>
+        <li>
+          <button type="button" data-run="links-modal">Open a modal with a new-tab link</button>
+          <span class="expect">Tab to the link in the dialog. Expected: "Docs (opens in new tab), link", while the page behind is inert.</span>
+        </li>
+        <li>
+          <span id="links-widget"></span>
+          <span class="expect">A link in a shadow-DOM widget. Expected: "Widget docs (opens in new tab), link".</span>
+        </li>
+      </ol>
+
+      <h2>Alert dialogs</h2>
+      <ol start="29">
+        <li>
+          <button type="button" data-run="emergency">Open the emergency dialog</button>
+          <span class="expect">Expected: "Session expiring", announced as an alert dialog ("alert dialog", "web alert dialog" or similar), then "You will be signed out in 2 minutes." Its button closes it.</span>
+        </li>
+        <li>
+          <button type="button" data-run="confirm">Ask with confirmDialog()</button>
+          <span class="expect">Expected: "Delete all notes?" as an alert dialog, then "This can't be undone.", then focus on "Cancel, button". Either button closes it.</span>
+        </li>
+      </ol>
+
+      <h2>Notices (snackbar and banner)</h2>
+      <p>Each message is different, so you can tell which one you hear. Wait for silence between scenarios. "Library" is the library as it is (since round 9, the proposed shape); "proposed" is the mock-up it was built from, kept to compare.</p>
+      <ol start="31">
+        <li>
+          <button type="button" data-run="notice-error">Library: error snackbar</button>
+          <span class="expect">Listen for "Upload failed". Note: silent, once, or twice.</span>
+        </li>
+        <li>
+          <button type="button" data-run="notice-info">Library: info snackbar</button>
+          <span class="expect">Listen for "Draft saved". Note: silent, once, or twice.</span>
+        </li>
+        <li>
+          <button type="button" data-run="banner-error">Library: error banner</button>
+          <span class="expect">Listen for "Payment declined". Note: silent, once, or twice.</span>
+        </li>
+        <li>
+          <button type="button" data-run="notice-error-modal">Library: error snackbar while a modal is open</button>
+          <span class="expect">The dialog opens; 1.5 s later listen for "Sync failed". Note: silent, once, or twice. Close the dialog with Escape.</span>
+        </li>
+        <li value="34">
+          <button type="button" data-run="modal-assertive">34a. An assertive announce() while a modal is open (no toast)</button>
+          <span class="expect">The dialog opens; 1.5 s later listen for "Server unreachable". Close the dialog with Escape.</span>
+        </li>
+        <li value="34">
+          <button type="button" data-run="notice-error-modal-late">34b. The error snackbar over a modal, 6 s later</button>
+          <span class="expect">The dialog opens; let VoiceOver finish reading it. 6 s later listen for "Sync failed again". Close the dialog with Escape.</span>
+        </li>
+        <li value="34">
+          <button type="button" data-run="mock-alert-early">34c. An alert region that was on the page before the modal opened (same shape as announce()'s)</button>
+          <span class="expect">The dialog opens; 1.5 s later listen for "Disk full". Close the dialog with Escape.</span>
+        </li>
+        <li value="34">
+          <button type="button" data-run="mock-live-early">34d. An assertive region with no alert role, on the page before the modal opened</button>
+          <span class="expect">The dialog opens; 1.5 s later listen for "Quota exceeded". Close the dialog with Escape.</span>
+        </li>
+        <li value="34">
+          <button type="button" data-run="mock-status-early">34e. Control: a polite region, on the page before the modal opened</button>
+          <span class="expect">The dialog opens; 1.5 s later listen for "Changes synced". Close the dialog with Escape.</span>
+        </li>
+        <li value="34">
+          <button type="button" data-run="mock-alert-inside">34f. An alert region inside the dialog itself (no aria-owns)</button>
+          <span class="expect">The dialog opens; 1.5 s later listen for "Network down". Close the dialog with Escape.</span>
+        </li>
+        <li>
+          <button type="button" data-run="mock-notice-error">Proposed: error notice in a waiting assertive region</button>
+          <span class="expect">Listen for "Export failed". Note: silent, once, or twice.</span>
+        </li>
+        <li>
+          <button type="button" data-run="mock-notice-info">Proposed: info notice in a waiting polite region</button>
+          <span class="expect">Listen for "Copied to drafts". Note: silent, once, or twice.</span>
+        </li>
+      </ol>
+
+      <h2>Blocking loader</h2>
+      <ol start="37">
+        <li>
+          <button type="button" data-run="loader-message">Library: blocking loader with a message</button>
+          <span class="expect">Listen for "Uploading photos". Count how many times you hear it. It closes after 4 s.</span>
+        </li>
+        <li>
+          <button type="button" data-run="loader-steps">Library: the message changes while it's shown</button>
+          <span class="expect">"Step 1 of 3", then "Step 2 of 3" and "Step 3 of 3" 2 s apart. Note which steps you hear, and how many times. It closes after 6 s.</span>
+        </li>
+        <li>
+          <button type="button" data-run="mock-loader-steps">Proposed: the message changes while it's shown</button>
+          <span class="expect">Same steps as 38, with "Stage" instead of "Step". Note which you hear, and how many times. It closes after 6 s.</span>
+        </li>
+      </ol>
+
       <h2>Results</h2>
       <table>
         <thead>
@@ -130,7 +241,7 @@
           <tr><th scope="row">TalkBack + Chrome (Android)</th><td></td><td></td></tr>
         </tbody>
       </table>
-      <p>Scenarios 5, 6 and 7 are the ones most likely to differ, and so are 2 and 9 with VoiceOver. For the reorder list, 11, 12 and 14 matter most; for the tree, 17 and 20. 22 decides whether <code>&lt;a11y-spinner&gt;</code> needs a visually hidden text.</p>
+      <p>31 to 39 decide how notices and the blocking loader announce: compare each "current" with its "proposed". 29 and 30 check that urgent dialogs are announced as alerts with their message. 23 to 28 check <code>&lt;a11y-anchor&gt;</code>'s new-tab names: all should pass everywhere. Scenarios 5, 6 and 7 are the ones most likely to differ, and so are 2 and 9 with VoiceOver. For the reorder list, 11, 12 and 14 matter most; for the tree, 17 and 20. 22 decides whether <code>&lt;a11y-spinner&gt;</code> needs a visually hidden text.</p>
     </main>
 
     <a11y-modal id="modal"><h2>A dialog</h2><p>Press Escape to close it.</p><button type="button">OK</button></a11y-modal>
@@ -140,6 +251,42 @@
       <button type="button">OK</button>
     </a11y-modal>
     <a11y-blocking-loader id="loader" message="Saving…"></a11y-blocking-loader>
+    <a11y-emergency-dialog id="emergency" dialog-description="emergency-message">
+      <h2>Session expiring</h2>
+      <p id="emergency-message">You will be signed out in 2 minutes.</p>
+      <button type="button" data-run="emergency-close">Stay signed in</button>
+    </a11y-emergency-dialog>
+    <a11y-modal id="notice-modal"><h2>Notices</h2><p>A notice will appear over this dialog.</p><button type="button">OK</button></a11y-modal>
+    <a11y-modal id="inside-modal">
+      <h2>Notices</h2><p>A notice will appear over this dialog.</p><button type="button">OK</button>
+      <div id="mock-alert-inside" role="alert" aria-live="assertive" aria-atomic="true" class="mock-hidden"></div>
+    </a11y-modal>
+
+    <!-- Mock-ups for 34c to 34e: regions already on the page, at the end of <body>. With announce()'s class, a modal leaves
+         them usable and owns them (aria-owns) as it does announce()'s. Not library code. -->
+    <div id="mock-alert-early" class="a11y-live-announcer mock-hidden" role="alert" aria-live="assertive" aria-atomic="true"></div>
+    <div id="mock-live-early" class="a11y-live-announcer mock-hidden" aria-live="assertive" aria-atomic="true"></div>
+    <div id="mock-status-early" class="a11y-live-announcer mock-hidden" role="status" aria-live="polite" aria-atomic="true"></div>
+
+    <!-- Mock-ups for 35, 36 and 39: the shapes the library would change to. Not library code. -->
+    <div class="mock-notices" aria-hidden="false">
+      <div id="mock-polite" role="status" aria-live="polite" aria-atomic="false" aria-relevant="additions"></div>
+      <div id="mock-assertive" role="alert" aria-live="assertive" aria-atomic="false" aria-relevant="additions"></div>
+    </div>
+    <div id="mock-loader" class="mock-loader" tabindex="-1" hidden>
+      <div aria-hidden="true"><a11y-spinner size="3rem"></a11y-spinner><p id="mock-loader-text"></p></div>
+    </div>
+    <style>
+      .mock-notices { position: fixed; inset-block-end: 1rem; inset-inline-start: 1rem; display: grid; gap: 0.5rem; z-index: 10000; }
+      .mock-notices > div > div { background: #111827; color: #fff; padding: 0.75rem 1rem; border-radius: 0.375rem; }
+      .mock-loader { position: fixed; inset: 0; display: grid; place-items: center; background: rgb(0 0 0 / 50%); color: #fff; z-index: 10001; text-align: center; }
+      .mock-loader[hidden] { display: none; }
+      .mock-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+    </style>
+    <a11y-modal id="links-modal">
+      <h2>Links</h2>
+      <a11y-anchor><a href="https://example.com/" target="_blank">Docs</a></a11y-anchor>
+    </a11y-modal>
 
     <script type="module">
       const lib = await import('/dist/browser/all.js');
@@ -171,6 +318,77 @@
           later(1500, () => $('dialog-region').announce('2 matches'));
         },
         'region-repeat': () => $('page-region').announce('4 matches'),
+        emergency: () => {
+          $('emergency').open = true;
+        },
+        'emergency-close': () => {
+          $('emergency').open = false;
+        },
+        confirm: () => lib.confirmDialog({ title: 'Delete all notes?', message: 'This can’t be undone.', danger: true }),
+        'notice-error': () => lib.notify('Upload failed', { type: 'error' }),
+        'notice-info': () => lib.notify('Draft saved', { type: 'info' }),
+        'banner-error': () => lib.showNotificationBanner('Payment declined', { type: 'error' }),
+        'notice-error-modal': () => {
+          $('notice-modal').open = true;
+          later(1500, () => lib.notify('Sync failed', { type: 'error' }));
+        },
+        'modal-assertive': () => {
+          $('notice-modal').open = true;
+          later(1500, () => lib.announce('Server unreachable', { politeness: 'assertive' }));
+        },
+        'notice-error-modal-late': () => {
+          $('notice-modal').open = true;
+          later(6000, () => lib.notify('Sync failed again', { type: 'error', duration: 10000 }));
+        },
+        'mock-alert-early': () => mockInModal('notice-modal', 'mock-alert-early', 'Disk full'),
+        'mock-live-early': () => mockInModal('notice-modal', 'mock-live-early', 'Quota exceeded'),
+        'mock-status-early': () => mockInModal('notice-modal', 'mock-status-early', 'Changes synced'),
+        'mock-alert-inside': () => mockInModal('inside-modal', 'mock-alert-inside', 'Network down'),
+        // The proposed notice: an item with no role of its own, added to a region already on the page.
+        'mock-notice-error': () => mockNotice('mock-assertive', 'Export failed'),
+        'mock-notice-info': () => mockNotice('mock-polite', 'Copied to drafts'),
+        'loader-message': () => {
+          $('loader').setAttribute('message', 'Uploading photos');
+          $('loader').open = true;
+          later(4000, () => {
+            $('loader').open = false;
+            $('loader').setAttribute('message', 'Saving…');
+          });
+        },
+        'loader-steps': () => {
+          $('loader').setAttribute('message', 'Step 1 of 3');
+          $('loader').open = true;
+          later(2000, () => $('loader').setAttribute('message', 'Step 2 of 3'));
+          later(4000, () => $('loader').setAttribute('message', 'Step 3 of 3'));
+          later(6000, () => {
+            $('loader').open = false;
+            $('loader').setAttribute('message', 'Saving…');
+          });
+        },
+        // The proposed loader: no role or aria-live on it, its content hidden from screen readers,
+        // focused so the page behind can't be used, and each message announced once by announce().
+        'mock-loader-steps': () => {
+          const loader = $('mock-loader');
+          const opener = document.activeElement;
+          const setStage = (text) => {
+            $('mock-loader-text').textContent = text;
+            lib.announce(text, { politeness: 'assertive' });
+          };
+          document.querySelector('main').inert = true;
+          loader.hidden = false;
+          loader.focus();
+          setStage('Stage 1 of 3');
+          later(2000, () => setStage('Stage 2 of 3'));
+          later(4000, () => setStage('Stage 3 of 3'));
+          later(6000, () => {
+            loader.hidden = true;
+            document.querySelector('main').inert = false;
+            opener?.focus();
+          });
+        },
+        'links-modal': () => {
+          $('links-modal').open = true;
+        },
         spinner: () => {
           $('spinner-slot').innerHTML = '<a11y-spinner label="Loading results"></a11y-spinner>';
           later(4000, () => $('spinner-slot').replaceChildren());
@@ -185,6 +403,27 @@
           for (const key of event.detail.order) list.append(list.querySelector(`[data-reorder-item="${key}"]`));
         });
       }
+
+      /** Opens a modal, then, 1.5 s later, writes `text` into a region that was already there (as announce() does). */
+      function mockInModal(modalId, regionId, text) {
+        $(modalId).open = true;
+        later(1500, () => {
+          $(regionId).textContent = '';
+          later(100, () => ($(regionId).textContent = text));
+          later(5100, () => ($(regionId).textContent = ''));
+        });
+      }
+
+      function mockNotice(regionId, text) {
+        const item = document.createElement('div');
+        item.textContent = text;
+        $(regionId).append(item);
+        later(6000, () => item.remove());
+      }
+
+      // A widget rendering into a shadow root, as Nutin's shadow mode does.
+      const widgetRoot = $('links-widget').attachShadow({ mode: 'open' });
+      widgetRoot.innerHTML = '<div><a11y-anchor><a href="https://example.com/w" target="_blank">Widget docs</a></a11y-anchor></div>';
 
       const multiTree = $('multi-tree');
       multiTree.addEventListener('a11y-tree-change', (event) => {

@@ -1,22 +1,11 @@
 import { A11yWrapperElement } from '../../core/a11y-wrapper-element.js';
+import { hasAccessibleName } from '../../core/accessible-name.js';
 import { announce } from '../../core/announce.js';
 import { syncAttr, syncIdRef, syncText } from '../../core/dom-sync.js';
 import { nextId } from '../../core/ids.js';
 import { doc } from '../../core/safe-dom.js';
 import { getString } from '../../core/strings.js';
-
-/** Inline, so the reason stays hidden even on a page without this element's stylesheet. */
-const VISUALLY_HIDDEN: Record<string, string> = {
-  position: 'absolute',
-  width: '1px',
-  height: '1px',
-  margin: '-1px',
-  padding: '0',
-  border: '0',
-  overflow: 'hidden',
-  'clip-path': 'inset(50%)',
-  'white-space': 'nowrap',
-};
+import { hideVisually } from '../../core/visually-hidden.js';
 
 /**
  * Enhances one real, consumer-authored `<button>` (a direct child) with the
@@ -29,10 +18,11 @@ const VISUALLY_HIDDEN: Record<string, string> = {
  *   sibling, linked through `aria-describedby`, keeping the button's own
  *   ids), and clicks do nothing. Enter, Space and a form's implicit
  *   submission all go through `click`, so they're blocked too.
- * - **Busy** — `busy`. Unavailable the same way (no double submit),
- *   `aria-busy="true"`, a spinner drawn by CSS (`::after`, nothing added to
- *   the button's content or name), and one polite announcement of
- *   `busy-label` (else `setStrings({ working })`) each time it starts.
+ * - **Busy** — `busy`. Unavailable the same way (no double submit), a
+ *   spinner drawn by CSS (`::after`, nothing added to the button's content
+ *   or name), and one polite announcement of `busy-label` (else
+ *   `setStrings({ buttonBusy })`) each time it starts. No `aria-busy`: it is
+ *   meant for regions, and on a button screen readers ignore it.
  *
  * Without either attribute, the button is left exactly as authored. An
  * `aria-disabled` the consumer set themselves is never removed.
@@ -111,10 +101,9 @@ export class ButtonElement extends A11yWrapperElement {
     }
 
     this._syncDisabled(button);
-    syncAttr(button, 'aria-busy', busy ? 'true' : null);
     this._syncReason(button);
 
-    if (busy && !this._wasBusy) announce(this.getAttribute('busy-label') || getString('working'));
+    if (busy && !this._wasBusy) announce(this.getAttribute('busy-label') || getString('buttonBusy'));
     this._wasBusy = busy;
   }
 
@@ -145,7 +134,7 @@ export class ButtonElement extends A11yWrapperElement {
       reason = doc.createElement('span');
       reason.id = nextId('a11y-button-reason');
       reason.className = 'a11y-button__reason';
-      for (const [name, value] of Object.entries(VISUALLY_HIDDEN)) reason.style.setProperty(name, value);
+      hideVisually(reason); // inline, so it stays hidden on a page without this element's stylesheet
       this._reason = reason;
     }
     if (reason.previousElementSibling !== button) button.after(reason);
@@ -164,8 +153,7 @@ export class ButtonElement extends A11yWrapperElement {
   private _warnIfUnnamed(): void {
     const button = this._button();
     if (this._warnedUnnamed || !this.isConnected || !button) return;
-    const named = ['aria-label', 'aria-labelledby', 'title'].some((name) => button.getAttribute(name)?.trim());
-    if (named || button.textContent?.trim()) return;
+    if (hasAccessibleName(button)) return;
     this._warnedUnnamed = true;
     console.warn('<a11y-button> wraps a <button> with no accessible name — add an aria-label or visible text content.');
   }

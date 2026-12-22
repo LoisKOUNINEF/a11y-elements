@@ -126,10 +126,26 @@ describe('a11y-tabs', () => {
     expect(document.activeElement).toBe(tab(el, 'one'));
   });
 
-  it('skips disabled tabs with the keyboard', () => {
+  it('reaches an aria-disabled tab with the keyboard without selecting it, as the APG recommends', () => {
     const el = mount();
     tab(el, 'two').setAttribute('aria-disabled', 'true');
     key(tab(el, 'one'), 'ArrowRight');
+    expect(document.activeElement).toBe(tab(el, 'two'));
+    expect(el.selected).toBe('one');
+    key(tab(el, 'two'), 'ArrowRight');
+    expect(document.activeElement).toBe(tab(el, 'three'));
+    expect(el.selected).toBe('three');
+    tab(el, 'two').click();
+    expect(el.selected).toBe('three');
+    el.select('two');
+    expect(el.selected).toBe('three');
+  });
+
+  it('skips a natively disabled tab with the keyboard', () => {
+    const el = mount();
+    tab(el, 'two').setAttribute('disabled', '');
+    key(tab(el, 'one'), 'ArrowRight');
+    expect(document.activeElement).toBe(tab(el, 'three'));
     expect(el.selected).toBe('three');
   });
 

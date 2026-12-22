@@ -32,3 +32,10 @@ a11y-button[busy] > button::after {
   border-radius: 50%;
   animation: var(--a11y-button-spinner-animation-name, a11y-spinner-spin) var(--a11y-button-spinner-duration, 0.8s) linear infinite;
 }
+
+@media (prefers-reduced-motion: reduce) {
+  /* Still turning, so it still reads as "busy", but 4× slower. */
+  a11y-button[busy] > button::after {
+    animation-duration: calc(var(--a11y-button-spinner-duration, 0.8s) * 4);
+  }
+}

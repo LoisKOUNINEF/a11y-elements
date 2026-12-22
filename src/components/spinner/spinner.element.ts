@@ -1,6 +1,9 @@
 import { A11yElement } from '../../core/a11y-element.js';
 import { getString } from '../../core/strings.js';
 import { el } from '../../core/dom-nodes.js';
+import { reflectOptionalStrings } from '../../core/reflect.js';
+
+const STYLE_ATTRS = ['size', 'color', 'duration', 'thickness'] as const;
 
 const CSS_VARS = {
   size: '--a11y-spinner-size',
@@ -15,8 +18,14 @@ const CSS_VARS = {
  */
 export class SpinnerElement extends A11yElement {
   static get observedAttributes(): string[] {
-    return ['label', 'size', 'color', 'duration', 'thickness'];
+    return ['label', ...STYLE_ATTRS];
   }
+
+  // Reflect their attributes (`undefined` when absent): defined by `reflectOptionalStrings()` below.
+  declare size?: string;
+  declare color?: string;
+  declare duration?: string;
+  declare thickness?: string;
 
   private _ring = el('span', { class: 'a11y-spinner__ring', 'aria-hidden': 'true' });
 
@@ -27,43 +36,12 @@ export class SpinnerElement extends A11yElement {
     this.setAttribute('label', value);
   }
 
-  get size(): string | undefined {
-    return this.optionalStringAttr('size');
-  }
-  set size(value: string | undefined) {
-    value ? this.setAttribute('size', value) : this.removeAttribute('size');
-  }
-
-  get color(): string | undefined {
-    return this.optionalStringAttr('color');
-  }
-  set color(value: string | undefined) {
-    value ? this.setAttribute('color', value) : this.removeAttribute('color');
-  }
-
-  get duration(): string | undefined {
-    return this.optionalStringAttr('duration');
-  }
-  set duration(value: string | undefined) {
-    value ? this.setAttribute('duration', value) : this.removeAttribute('duration');
-  }
-
-  get thickness(): string | undefined {
-    return this.optionalStringAttr('thickness');
-  }
-  set thickness(value: string | undefined) {
-    value ? this.setAttribute('thickness', value) : this.removeAttribute('thickness');
-  }
-
   protected override onBeforeRender(): void {
     this.setAttribute('role', 'status');
     this.setAttribute('aria-label', this.label);
     this.classList.add('a11y-spinner');
 
-    this.setCssVar(CSS_VARS.size, this.size);
-    this.setCssVar(CSS_VARS.color, this.color);
-    this.setCssVar(CSS_VARS.duration, this.duration);
-    this.setCssVar(CSS_VARS.thickness, this.thickness);
+    for (const name of STYLE_ATTRS) this.setCssVar(CSS_VARS[name], this[name]);
   }
 
   protected override onStringsChange(): void {
@@ -74,3 +52,5 @@ export class SpinnerElement extends A11yElement {
     return this._ring;
   }
 }
+
+reflectOptionalStrings(SpinnerElement, STYLE_ATTRS);

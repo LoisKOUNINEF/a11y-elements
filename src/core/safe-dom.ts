@@ -14,6 +14,12 @@ import { builtIn } from './builtin.js';
  * instance (as in tests) keep working. `doc` is the page's `document` read
  * the same way. The lookup happens on each call, never captured once, so it
  * follows the current realm (jsdom tests, SSR shims).
+ *
+ * The sanitizer has its own reader (`read()`/`invoke()` in `sanitize.ts`),
+ * on purpose: it walks markup that may come from an attacker, where any node
+ * can be a form, so it reads every node through its prototype, and falls back
+ * to per-node data for linkedom (SSR). These two only bypass forms and
+ * documents, and keep the cheap direct read for everything else.
  */
 
 /** `Symbol.toStringTag` lives on the prototype, so a named control can't fake it; works across realms too. */

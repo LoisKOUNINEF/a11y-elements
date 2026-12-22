@@ -121,10 +121,11 @@ export abstract class A11yBaseElement extends HTMLElement {
   /**
    * Runs `callback` once the document has been parsed: now if it already has, else on
    * `DOMContentLoaded`. For work that needs content authored after this element, when it's
-   * upgraded mid-parse (its define script loaded synchronously ahead of the markup).
+   * upgraded mid-parse (its define script loaded synchronously ahead of the markup). Call it from
+   * `connectedCallback`: like `listen()`, the wait ends on disconnect, and the next connect asks again.
    */
   protected afterParse(callback: () => void): void {
-    if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', callback, { once: true });
+    if (doc.readyState === 'loading') this.listen(doc, 'DOMContentLoaded', callback, { once: true });
     else callback();
   }
 

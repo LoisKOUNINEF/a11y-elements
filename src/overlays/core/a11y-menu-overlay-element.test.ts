@@ -51,19 +51,61 @@ describe('A11yMenuOverlayElement', () => {
     expect(document.activeElement).toBe(items[0]);
   });
 
-  it('ArrowDown/ArrowUp move roving tabindex and focus across enabled items only, wrapping around', () => {
+  it('ArrowDown/ArrowUp move roving tabindex and focus across every item, aria-disabled ones included, wrapping around', () => {
     const el = mount();
     el.open = true;
     const wrapper = document.querySelector('.a11y-anchored-overlay-wrapper')!;
-    const [edit, , share] = [...el.querySelectorAll('[role="menuitem"]')] as HTMLElement[];
+    const [edit, del, share] = [...el.querySelectorAll('[role="menuitem"]')] as HTMLElement[];
+    const down = () => wrapper.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
 
-    wrapper.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
-    expect(document.activeElement).toBe(share); // skips the disabled "delete" item
-    expect(share!.getAttribute('tabindex')).toBe('0');
+    down();
+    expect(document.activeElement).toBe(del); // aria-disabled: reached, so it can be found (APG)
+    expect(del!.getAttribute('tabindex')).toBe('0');
     expect(edit!.getAttribute('tabindex')).toBe('-1');
+    down();
+    expect(document.activeElement).toBe(share);
+    down();
+    expect(document.activeElement).toBe(edit); // wraps back to the first item
+  });
 
+  it('opens on the first available item, past an aria-disabled first one, which stays reachable', () => {
+    const el = document.createElement('test-menu-overlay') as TestMenu;
+    el.setAttribute('anchor', 'trigger');
+    el.innerHTML = '<div role="menuitem" aria-disabled="true">Archive</div><div role="menuitem">Edit</div>';
+    document.body.appendChild(el);
+    el.open = true;
+    const [archive, edit] = [...el.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+    expect(document.activeElement).toBe(edit);
+    expect([archive, edit].map((i) => i!.getAttribute('tabindex'))).toEqual(['-1', '0']);
+    document.querySelector('.a11y-anchored-overlay-wrapper')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true, cancelable: true }));
+    expect(document.activeElement).toBe(archive);
+  });
+
+  it('opens on the first item when every item is aria-disabled', () => {
+    const el = document.createElement('test-menu-overlay') as TestMenu;
+    el.setAttribute('anchor', 'trigger');
+    el.innerHTML = '<div role="menuitem" aria-disabled="true">Archive</div><div role="menuitem" aria-disabled="true">Edit</div>';
+    document.body.appendChild(el);
+    el.open = true;
+    expect(document.activeElement!.textContent).toBe('Archive');
+  });
+
+  it('Enter and Space on an aria-disabled item do nothing: no click, the menu stays open', () => {
+    const el = mount();
+    el.open = true;
+    const wrapper = document.querySelector('.a11y-anchored-overlay-wrapper')!;
+    const del = el.querySelector<HTMLElement>('[data-value="delete"]')!;
+    const onClick = vi.fn();
+    del.addEventListener('click', onClick);
     wrapper.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
-    expect(document.activeElement).toBe(edit); // wraps back to the first enabled item
+    expect(document.activeElement).toBe(del);
+    for (const key of ['Enter', ' ']) {
+      const e = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+      wrapper.dispatchEvent(e);
+      expect(e.defaultPrevented).toBe(true);
+    }
+    expect(onClick).not.toHaveBeenCalled();
+    expect(el.open).toBe(true);
   });
 
   it('treats natively disabled items as disabled: never focused, never the Tab stop', () => {
@@ -140,6 +182,19 @@ describe('A11yMenuOverlayElement', () => {
     el.open = true;
     const disabled = el.querySelector('[aria-disabled="true"]') as HTMLElement;
     disabled.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(el.open).toBe(true);
+  });
+
+  it('a click on an item with a disabled attribute is stopped too, as Enter and Space are', () => {
+    const el = mount();
+    el.open = true;
+    const item = el.querySelector('[data-value="share"]') as HTMLElement;
+    item.setAttribute('disabled', '');
+    const onItem = vi.fn();
+    item.addEventListener('click', onItem);
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+    item.dispatchEvent(click);
+    expect(onItem).not.toHaveBeenCalled();
     expect(el.open).toBe(true);
   });
 
@@ -297,12 +352,14 @@ describe('A11yMenuOverlayElement — menuitemcheckbox / menuitemradio', () => {
     expect(el.open).toBe(false);
   });
 
-  it('an aria-disabled checkable item is skipped and a click neither toggles it nor closes the menu', () => {
+  it('an aria-disabled checkable item is reached, but neither a key nor a click toggles it or closes the menu', () => {
     const el = mountCheckable();
     $('ruler').setAttribute('aria-disabled', 'true');
     el.open = true;
     key(wrapper(), 'ArrowDown');
-    expect(document.activeElement).toBe($('small'));
+    expect(document.activeElement).toBe($('ruler'));
+    key(wrapper(), ' ');
+    expect($('ruler').getAttribute('aria-checked')).toBe('true');
     $('ruler').click();
     expect($('ruler').getAttribute('aria-checked')).toBe('true');
     expect(el.open).toBe(true);
@@ -349,14 +406,16 @@ describe('A11yMenuOverlayElement — typeahead', () => {
     expect(document.activeElement!.id).toBe('t-paste');
   });
 
-  it('repeating one letter cycles through the items starting with it, skipping disabled ones', () => {
+  it('repeating one letter cycles through the items starting with it, aria-disabled ones included', () => {
     vi.useFakeTimers();
     const el = mountNames();
     el.open = true; // focus on Copy
     key(wrapper(), 'c');
     expect(document.activeElement!.id).toBe('t-cut');
     key(wrapper(), 'c');
-    expect(document.activeElement!.id).toBe('t-caps'); // Close is disabled; aria-label counts
+    expect(document.activeElement!.id).toBe('t-close'); // aria-disabled: found, not activated
+    key(wrapper(), 'c');
+    expect(document.activeElement!.id).toBe('t-caps'); // aria-label counts
     key(wrapper(), 'c');
     expect(document.activeElement!.id).toBe('t-copy');
   });

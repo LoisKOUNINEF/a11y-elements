@@ -36,9 +36,7 @@ export const OVERLAY_OPEN_EVENT = 'a11y-overlay-open';
 export const OVERLAY_CLOSE_EVENT = 'a11y-overlay-close';
 
 /**
- * Standardized replacement for the old `Overlays.overlayOpened/overlayClosed`
- * singleton, which was only called by 4 of the 10 concrete overlays. Every
- * `A11yOverlayElement` dispatches these uniformly. They bubble from the
+ * Every `A11yOverlayElement` dispatches these when it opens and closes. They bubble from the
  * overlay element (so a listener on it, or on `document`, sees them), or fire
  * on `document` when there's no element or it has already left the document.
  */

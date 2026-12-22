@@ -18,5 +18,5 @@
     "isolatedModules": true
   },
   "include": ["src"],
-  "exclude": ["src/**/*.test.ts", "dist", "node_modules", "demo"]
+  "exclude": ["src/**/*.test.ts", "dist", "node_modules"]
 }

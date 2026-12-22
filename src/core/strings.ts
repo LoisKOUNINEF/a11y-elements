@@ -85,7 +85,7 @@ export interface A11yStrings {
   /** `<a11y-tree selection="multiple">`: announced when Space or a click deselects an item; `{name}`. */
   treeItemDeselected: string;
   /** Announced when an `<a11y-button>` becomes `busy`. */
-  working: string;
+  buttonBusy: string;
 }
 
 export const DEFAULT_STRINGS: Readonly<A11yStrings> = Object.freeze({
@@ -128,7 +128,7 @@ export const DEFAULT_STRINGS: Readonly<A11yStrings> = Object.freeze({
   treeSelectedCount: '{count} selected',
   treeItemSelected: '{name} selected',
   treeItemDeselected: '{name} deselected',
-  working: 'Working…',
+  buttonBusy: 'Working…',
 });
 
 export { STRINGS_CHANGE_EVENT };

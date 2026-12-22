@@ -53,11 +53,24 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
+      - name: Lint
+        run: npm run lint
+
       - name: Test
         run: npm test
 
       - name: Build & validate package
         run: npm run validate:pack
+
+      - name: Bundle size (per entry, minified + brotli)
+        run: npm run size
+
+      # The only check of focus, layout and the CSS in real engines: jsdom can't show those bugs.
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium firefox webkit
+
+      - name: Browser tests (chromium, firefox, webkit)
+        run: npx playwright test
 
       - name: Publish to npm
         run: npm publish

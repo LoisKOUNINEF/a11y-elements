@@ -19,7 +19,6 @@ export class SwitchElement extends A11yWrapperElement implements ValueElement<bo
     return ['label'];
   }
 
-
   declare onChange?: (checked: boolean) => void;
 
   getValue(): boolean {

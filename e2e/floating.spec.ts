@@ -49,6 +49,31 @@ test.describe('a11y-floating', () => {
     await expect(trigger).toHaveAttribute('aria-expanded', 'false');
   });
 
+  test('controls mode: a drawer rendered later, and a button re-rendered, are wired when they appear', async ({ page }) => {
+    await setUp(page, `<a11y-floating controls="nav"><button>Menu</button></a11y-floating>`);
+    const trigger = page.getByRole('button', { name: 'Menu' });
+    await expect(trigger).not.toHaveAttribute('aria-controls');
+    await page.evaluate(() => {
+      // A framework mounting the drawer later (a lazy route).
+      setTimeout(() => document.body.insertAdjacentHTML('beforeend', '<a11y-drawer id="nav"><h2>Nav</h2><input aria-label="Search"></a11y-drawer>'), 10);
+    });
+    await expect(trigger).toHaveAttribute('aria-controls', 'nav');
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    await trigger.click();
+    await expect(page.locator('#nav')).toHaveAttribute('open', '');
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#nav')).not.toHaveAttribute('open', '');
+
+    // The framework re-renders the button as a new element.
+    await page.evaluate(() => {
+      document.querySelector('a11y-floating')!.innerHTML = '<button>Menu</button>';
+    });
+    await expect(trigger).toHaveAttribute('aria-controls', 'nav');
+    await trigger.click();
+    await expect(page.locator('#nav')).toHaveAttribute('open', '');
+  });
+
   test('expandable: the launcher expands, Escape collapses back to it', async ({ page }) => {
     await setUp(page, `<a11y-floating expandable label="Help"><h2>Need help?</h2><input aria-label="Search"></a11y-floating>`);
     const launcher = page.locator('.a11y-floating-launcher');

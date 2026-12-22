@@ -1,4 +1,5 @@
 import { A11yElement } from '../../core/a11y-element.js';
+import { hasAccessibleName } from '../../core/accessible-name.js';
 
 /**
  * Makes an otherwise-inert element (e.g. a styled `<div>`/`<span>` that
@@ -38,8 +39,7 @@ export class FocusableElement extends A11yElement {
 
   private _warnIfUnnamed(): void {
     if (this._warnedEmptyLabel || !this.isConnected) return;
-    const named = ['aria-label', 'aria-labelledby', 'title'].some((name) => this.getAttribute(name)?.trim());
-    if (named || this.textContent?.trim()) return;
+    if (hasAccessibleName(this)) return;
     this._warnedEmptyLabel = true;
     console.warn('<a11y-focusable> has no accessible name — add an aria-label or visible text content.');
   }

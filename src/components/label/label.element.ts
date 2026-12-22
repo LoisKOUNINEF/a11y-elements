@@ -28,10 +28,13 @@ export class LabelElement extends A11yWrapperElement {
   private _forwardedFor = false;
 
   /**
-   * The real `<label>` this element renders, built on first access. A field
-   * reads this while syncing, which can run before this element's own
-   * `connectedCallback` (the field comes first in tree order), so it links
-   * the real label straight away instead of on a later sync.
+   * The real `<label>` this element renders. Reading it renders it if needed:
+   * it builds the `<label>` and moves this element's content into it (doing
+   * nothing more once that's done). A field reads it while syncing, which can
+   * run before this element's own `connectedCallback` (the field comes first
+   * in tree order), so it links the real label straight away instead of on a
+   * later sync. Fields read it duck-typed (another bundle's field included),
+   * so it stays a property rather than a render method.
    */
   get label(): HTMLLabelElement {
     let label = this.querySelector<HTMLLabelElement>(':scope > label.a11y-label');

@@ -31,6 +31,12 @@ export class PopoverElement extends withAnchoredFocusTrap(A11yAnchoredOverlayEle
     return this.boolAttr('interactive');
   }
 
+  /** `dialog` when `interactive` (a button that opens it says so with `aria-haspopup`); `null` otherwise. */
+  get popupRole(): 'dialog' | 'menu' | null {
+    // Plain DOM only: it's read from the class before the element is upgraded too (see `linkTrigger()`).
+    return this.hasAttribute('interactive') ? 'dialog' : null;
+  }
+
   protected override createWrapper(): HTMLElement {
     const el = super.createWrapper();
     el.classList.add('a11y-popover-wrapper');

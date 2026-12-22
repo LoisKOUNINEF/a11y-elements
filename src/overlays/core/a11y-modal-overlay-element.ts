@@ -1,8 +1,10 @@
 import { A11yOverlayElement } from '../../core/a11y-overlay-element.js';
-import { FocusTrapHelper, type IFocusTrapOptions } from '../../core/focus-trap.js';
+import { FocusTrapHelper, type FocusTrapOptions } from '../../core/focus-trap.js';
 import { inertOutside, lockScroll, unlockScroll } from '../../core/overlay-registry.js';
+import { PASSIVE_REGION_CLASS } from '../../core/overlay-state.js';
 import { getString } from '../../core/strings.js';
 import { whenTransitionDone } from '../../core/transition.js';
+import { TransitionedHide } from '../../core/transitioned-hide.js';
 import { nextId } from '../../core/ids.js';
 import { doc } from '../../core/safe-dom.js';
 
@@ -26,6 +28,13 @@ import { doc } from '../../core/safe-dom.js';
  * when given; otherwise the first heading in the content, referenced via
  * `aria-labelledby` (its own `id` is kept, or a unique one is generated).
  *
+ * Description: `dialog-description="…"` (an id, else a selector, looked up
+ * inside the content), referenced via `aria-describedby`, so screen readers
+ * read that message as the dialog opens.
+ *
+ * Role: `dialog`, or `alertdialog` where `dialogRole()` says so (an urgent
+ * dialog that needs an answer), which screen readers announce as an alert.
+ *
  * The close button's name: `close-label="…"`, else `setStrings({ closeDialog })`.
  *
  * Initial focus: `initial-focus="…"` (an id, else a selector, looked up inside
@@ -38,7 +47,7 @@ import { doc } from '../../core/safe-dom.js';
  */
 export abstract class A11yModalOverlayElement extends A11yOverlayElement {
   static override get observedAttributes(): string[] {
-    return ['open', 'non-dismissible', 'dialog-label', 'close-label', 'initial-focus', 'fallback-focus'];
+    return ['open', 'non-dismissible', 'dialog-label', 'dialog-description', 'close-label', 'initial-focus', 'fallback-focus'];
   }
 
   protected _backdrop: HTMLElement | null = null;
@@ -46,9 +55,8 @@ export abstract class A11yModalOverlayElement extends A11yOverlayElement {
   private _focusTrap: FocusTrapHelper | null = null;
   private _closeButton: HTMLButtonElement | null = null;
   private _restoreInert: (() => void) | null = null;
-  /** Completes a close whose transition is still running — see `_flushPendingHide()`. */
-  private _pendingHide: (() => void) | null = null;
-  private _cancelHideWait: (() => void) | null = null;
+  /** A close whose transition is still running. */
+  private readonly _closing = new TransitionedHide();
   private _cancelFocusWait: (() => void) | null = null;
 
   get dismissible(): boolean {
@@ -57,6 +65,11 @@ export abstract class A11yModalOverlayElement extends A11yOverlayElement {
 
   get dialogLabel(): string {
     return this.stringAttr('dialog-label');
+  }
+
+  /** The `dialog-description` attribute: an id or selector of the content that describes the dialog. */
+  get dialogDescription(): string {
+    return this.stringAttr('dialog-description');
   }
 
   /** The `initial-focus` attribute: an id or selector of the element to focus on open. */
@@ -81,7 +94,7 @@ export abstract class A11yModalOverlayElement extends A11yOverlayElement {
   protected override onAttributeChanged(name: string): void {
     if (name === 'close-label') this._relabelCloseButton();
     if (!this._wrapper) return;
-    if (name === 'dialog-label') this._labelWrapper(this._wrapper);
+    if (name === 'dialog-label' || name === 'dialog-description') this._labelWrapper(this._wrapper);
     else if (name === 'non-dismissible') this._syncCloseButton();
   }
 
@@ -98,7 +111,7 @@ export abstract class A11yModalOverlayElement extends A11yOverlayElement {
   protected createWrapper(): HTMLElement {
     const el = doc.createElement('div');
     el.className = 'a11y-modal-wrapper';
-    el.setAttribute('role', 'dialog');
+    el.setAttribute('role', this.dialogRole());
     el.setAttribute('aria-modal', 'true');
     return el;
   }
@@ -107,35 +120,43 @@ export abstract class A11yModalOverlayElement extends A11yOverlayElement {
     return 'a11y-modal-content';
   }
 
-  protected focusTrapOptions(): IFocusTrapOptions {
+  protected focusTrapOptions(): FocusTrapOptions {
     return {
       escapeDeactivates: () => this.dismissible, // asked on each press: `non-dismissible` can change while open
       onDeactivate: () => this.close('escape'),
       initialFocus: () => this._initialFocusTarget(),
-      fallbackFocus: () => findByRef(this.fallbackFocus, doc),
+      fallbackFocus: () => findByRef(this.fallbackFocus),
     };
   }
 
   private _initialFocusTarget(): HTMLElement | null {
-    const ref = this.initialFocus;
-    if (ref) {
-      const byId = doc.getElementById(ref);
-      if (byId && this.contains(byId)) return byId;
-      try {
-        const bySelector = this.querySelector<HTMLElement>(ref);
-        if (bySelector) return bySelector;
-      } catch {
-        // not a valid selector: fall through to the default
-      }
-    }
-    return this.querySelector<HTMLElement>('[autofocus]');
+    return findByRef(this.initialFocus, this) ?? this.querySelector<HTMLElement>('[autofocus]');
+  }
+
+  /**
+   * The kind of popup this is, for `aria-haspopup` on a button that opens it
+   * (as `<a11y-floating controls>` does): `dialog`, `menu`, or `null` for none.
+   * An override may read only plain DOM (attributes): it's also read before the element is upgraded.
+   */
+  get popupRole(): 'dialog' | 'menu' | null {
+    return 'dialog';
+  }
+
+  /** `alertdialog` for an urgent dialog that needs an answer, announced as an alert; `dialog` otherwise. */
+  protected dialogRole(): 'dialog' | 'alertdialog' {
+    return 'dialog';
+  }
+
+  /** Applies `dialogRole()` to the open dialog; call it when what decides the role changes. */
+  protected syncDialogRole(): void {
+    this._wrapper?.setAttribute('role', this.dialogRole());
   }
 
   protected override _show(): void {
     // Reopened while the previous close transition is still running: finish
     // that close now, so its deferred teardown can't later pull `this` out
     // of the chrome built below.
-    this._flushPendingHide();
+    this._closing.flush();
     if (this._wrapper) return; // already showing
 
     lockScroll();
@@ -165,7 +186,7 @@ export abstract class A11yModalOverlayElement extends A11yOverlayElement {
     this._focusTrap.activate();
     // After the trap took focus inside: inerting the focused trigger first would blur it.
     // Toast/banner regions stay reachable, so their announcements and buttons still work.
-    this._restoreInert = inertOutside(backdrop, (el) => el.classList.contains('a11y-passive-overlay-region'));
+    this._restoreInert = inertOutside(backdrop, (el) => el.classList.contains(PASSIVE_REGION_CLASS));
 
     requestAnimationFrame(() => {
       if (this._wrapper !== wrapper) return; // closed before this frame: don't animate it back in
@@ -185,7 +206,7 @@ export abstract class A11yModalOverlayElement extends A11yOverlayElement {
     const wrapper = this._wrapper;
     if (!backdrop || !wrapper) {
       // Already closing (or closed): an immediate hide just completes it.
-      if (opts?.immediate) this._flushPendingHide();
+      if (opts?.immediate) this._closing.flush();
       return;
     }
 
@@ -200,8 +221,6 @@ export abstract class A11yModalOverlayElement extends A11yOverlayElement {
     this._wrapper = null;
 
     const finish = (): void => {
-      this._pendingHide = null;
-      this._cancelHideWait = null;
       unlockScroll();
       this._closeButton?.remove();
       this._closeButton = null;
@@ -213,23 +232,13 @@ export abstract class A11yModalOverlayElement extends A11yOverlayElement {
       backdrop.remove();
       this._onHidden();
     };
-    this._pendingHide = finish;
-
-    if (opts?.immediate) {
-      finish();
-      return;
-    }
-
-    wrapper.classList.remove('a11y-is-open');
-    backdrop.classList.remove('a11y-is-open');
-    this._cancelHideWait = whenTransitionDone(wrapper, finish);
-  }
-
-  private _flushPendingHide(): void {
-    const finish = this._pendingHide;
-    if (!finish) return;
-    this._cancelHideWait?.();
-    finish();
+    this._closing.start(wrapper, finish, {
+      immediate: opts?.immediate,
+      leave: () => {
+        wrapper.classList.remove('a11y-is-open');
+        backdrop.classList.remove('a11y-is-open');
+      },
+    });
   }
 
   private _prependCloseButton(): void {
@@ -275,9 +284,16 @@ export abstract class A11yModalOverlayElement extends A11yOverlayElement {
     return { backdrop, wrapper };
   }
 
+  /** Names and describes the dialog. */
   private _labelWrapper(wrapper: HTMLElement): void {
     wrapper.removeAttribute('aria-label');
     wrapper.removeAttribute('aria-labelledby');
+    wrapper.removeAttribute('aria-describedby');
+    const description = findByRef(this.dialogDescription, this);
+    if (description) {
+      if (!description.id) description.id = nextId('a11y-dialog-description');
+      wrapper.setAttribute('aria-describedby', description.id);
+    }
     if (this.dialogLabel) {
       wrapper.setAttribute('aria-label', this.dialogLabel);
       return;
@@ -289,13 +305,16 @@ export abstract class A11yModalOverlayElement extends A11yOverlayElement {
   }
 }
 
-/** The element `ref` names in `root`: an id first, else a selector. `null` for an empty or invalid ref. */
-function findByRef(ref: string, root: { getElementById(id: string): HTMLElement | null; querySelector<E extends Element = Element>(selectors: string): E | null }): HTMLElement | null {
+/**
+ * The element `ref` names, inside `scope` if given, else in the document: an id first, else a
+ * selector. `null` for an empty or invalid ref.
+ */
+function findByRef(ref: string, scope?: Element): HTMLElement | null {
   if (!ref) return null;
-  const byId = root.getElementById(ref);
-  if (byId) return byId;
+  const byId = doc.getElementById(ref);
+  if (byId && (!scope || scope.contains(byId))) return byId;
   try {
-    return root.querySelector<HTMLElement>(ref);
+    return (scope ?? doc).querySelector<HTMLElement>(ref);
   } catch {
     return null; // not a valid selector
   }

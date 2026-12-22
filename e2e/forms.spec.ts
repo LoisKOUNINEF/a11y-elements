@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { loadPage } from './support.js';
 
 /**
  * Field elements (`<a11y-input>`, `<a11y-textarea>`, `<a11y-file-input>`) in real forms. They are
@@ -61,6 +62,29 @@ test.describe('form fields', () => {
     await page.getByRole('button', { name: 'Send' }).click();
     expect(await submits(page)).toEqual([{ email: ['ada@example.com'] }]); // the native control's value, once
     await expect(input).not.toHaveAttribute('aria-invalid', 'true');
+  });
+
+  test('a field named "elements" (which shadows form.elements) still lets the invalid field take focus', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await setUp(
+      page,
+      `<form>
+        <input name="elements" aria-label="Elements" value="x">
+        <a11y-input value-missing-message="Enter your email">
+          <a11y-label>Email</a11y-label>
+          <input type="email" name="email" required>
+          <a11y-error></a11y-error>
+        </a11y-input>
+        <button type="submit">Send</button>
+      </form>`,
+    );
+    await page.getByLabel('Elements').focus();
+    await page.keyboard.press('Enter'); // implicit submission
+    await expect(page.getByLabel('Email')).toBeFocused();
+    await expect(page.locator('a11y-error')).toHaveText('Enter your email');
+    expect(await submits(page)).toEqual([]);
+    expect(errors).toEqual([]);
   });
 
   test('a form reset brings an a11y-textarea back to its default value and hides its error', async ({ page }) => {
@@ -238,4 +262,43 @@ test('removing the input from its a11y-input no longer blocks the form', async (
   await expect(page.locator('a11y-error')).toHaveText('Enter your name');
   await page.getByLabel('Name').evaluate((input) => input.remove()); // e.g. a framework hiding a field that no longer applies
   await expect.poll(() => page.evaluate(() => document.querySelector('form')!.checkValidity())).toBe(true);
+});
+
+test.describe('checkbox-group', () => {
+  test('select-all with every option disabled keeps the page responsive', async ({ page }) => {
+    await loadPage(
+      page,
+      `<a11y-checkbox-group legend="Toppings" select-all disabled>
+        <label><input type="checkbox" value="a"> A</label>
+        <label><input type="checkbox" value="b"> B</label>
+      </a11y-checkbox-group>`,
+    );
+    // Any mutation re-syncs; before the fix this started an endless MutationObserver loop.
+    await page.evaluate(() => document.querySelector('a11y-checkbox-group label')!.append(' more'));
+    await expect(page.locator('.a11y-checkbox-group__select-all-input')).toBeDisabled();
+    expect(await page.evaluate(() => 'still responsive')).toBe('still responsive');
+  });
+});
+
+test.describe('file-input', () => {
+  test('a dropped file is listed, announced and submitted with the input', async ({ page }) => {
+    await loadPage(
+      page,
+      `<a11y-file-input>
+        <a11y-label>Attachments</a11y-label>
+        <input type="file" name="attachments" multiple>
+      </a11y-file-input>`,
+    );
+    await page.evaluate(() => {
+      const transfer = new DataTransfer();
+      transfer.items.add(new File(['hello'], 'notes.txt', { type: 'text/plain' }));
+      const zone = document.querySelector('.a11y-file-input__dropzone')!;
+      for (const type of ['dragenter', 'dragover', 'drop']) {
+        zone.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: transfer }));
+      }
+    });
+    await expect(page.locator('.a11y-file-input__name')).toHaveText('notes.txt');
+    await expect(page.getByRole('status')).toHaveText('notes.txt added');
+    expect(await page.evaluate(() => document.querySelector<HTMLInputElement>('input[type="file"]')!.files?.[0]?.name)).toBe('notes.txt');
+  });
 });

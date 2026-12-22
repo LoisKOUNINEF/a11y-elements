@@ -15,6 +15,34 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/**
+ * The part of the accessible name computation these links need: `aria-labelledby` (each
+ * referenced node named by its own `aria-label` or content, even when hidden), else
+ * `aria-label`, else the content (text and `<img alt>`). The real engines are checked in
+ * e2e/anchor.spec.ts.
+ */
+function nameOf(el: Element, referenced = false): string {
+  const ids = el.getAttribute('aria-labelledby');
+  if (ids && !referenced) {
+    const root = el.getRootNode() as Document | ShadowRoot;
+    return ids
+      .split(/\s+/)
+      .map((id) => root.getElementById(id))
+      .map((ref) => (ref ? nameOf(ref, true) : ''))
+      .filter(Boolean)
+      .join(' ');
+  }
+  const label = el.getAttribute('aria-label')?.trim();
+  if (label) return label;
+  const content = (node: Node): string =>
+    node.nodeType === Node.TEXT_NODE
+      ? (node as Text).data
+      : node instanceof HTMLImageElement
+        ? node.alt
+        : Array.from(node.childNodes).map(content).join('');
+  return content(el).replace(/\s+/g, ' ').trim();
+}
+
 function mount(innerHtml: string): HTMLElement {
   const el = document.createElement('a11y-anchor');
   el.innerHTML = innerHtml;
@@ -34,12 +62,85 @@ describe('a11y-anchor — external links', () => {
     const el = mount('<a href="https://example.com" target="_blank">External site</a>');
     const a = el.querySelector('a')!;
     expect(a.getAttribute('rel')).toBe('noopener noreferrer');
-    expect(a.getAttribute('aria-label')).toBe('External site (opens in new tab)');
+    expect(nameOf(a)).toBe('External site (opens in new tab)');
+    expect(a.hasAttribute('aria-label')).toBe(false);
   });
 
-  it('preserves an explicit aria-label as the base instead of textContent', () => {
-    const el = mount('<a href="https://example.com" target="_blank" aria-label="Custom label">Click</a>');
-    expect(el.querySelector('a')!.getAttribute('aria-label')).toBe('Custom label (opens in new tab)');
+  it('keeps an explicit aria-label as the base, unchanged', () => {
+    const a = mount('<a href="https://example.com" target="_blank" aria-label="Custom label">Click</a>').querySelector('a')!;
+    expect(nameOf(a)).toBe('Custom label (opens in new tab)');
+    expect(a.getAttribute('aria-label')).toBe('Custom label');
+  });
+
+  it('names an image link by its alt, not its URL', () => {
+    const a = mount('<a href="https://x.example/" target="_blank"><img src="m.svg" alt="Mastodon"></a>').querySelector('a')!;
+    expect(nameOf(a)).toBe('Mastodon (opens in new tab)');
+  });
+
+  it("keeps the consumer's aria-labelledby, with the suffix appended", () => {
+    document.body.insertAdjacentHTML('beforeend', '<h2 id="card-title">Release notes</h2>');
+    const a = mount('<a href="https://x.example/" target="_blank" aria-labelledby="card-title">Read</a>').querySelector('a')!;
+    expect(nameOf(a)).toBe('Release notes (opens in new tab)');
+    expect(a.getAttribute('aria-labelledby')!.split(' ')[0]).toBe('card-title');
+    expect(a.hasAttribute('id')).toBe(false);
+  });
+
+  it('follows the link text when it changes in place, as frameworks update it', async () => {
+    const a = mount('<a href="https://x.example/" target="_blank">Old text</a>').querySelector('a')!;
+    (a.firstChild as Text).data = 'New text';
+    await flush();
+    expect(nameOf(a)).toBe('New text (opens in new tab)');
+  });
+
+  it('inserts nothing inside the link or the element; keeps a link id it already had', () => {
+    const el = mount('<a id="docs" href="https://x.example/" target="_blank">Docs</a>');
+    const a = el.querySelector('a')!;
+    expect(el.childNodes).toHaveLength(1);
+    expect(a.innerHTML).toBe('Docs');
+    expect(a.getAttribute('aria-labelledby')!.split(' ')[0]).toBe('docs');
+  });
+
+  it("keeps the link's own id when the page lists it in a new aria-labelledby", async () => {
+    document.body.insertAdjacentHTML('beforeend', '<span id="icon-desc">PDF</span>');
+    const a = mount('<a id="docs" href="https://x.example/" target="_blank">Docs</a>').querySelector('a')!;
+    a.setAttribute('aria-labelledby', 'docs icon-desc');
+    await Promise.resolve();
+    a.focus(); // syncs, as any later sync would
+    expect(a.getAttribute('aria-labelledby')!.split(' ').slice(0, 2)).toEqual(['docs', 'icon-desc']);
+    expect(nameOf(a)).toBe('Docs PDF (opens in new tab)');
+  });
+
+  it('a copy of a set-up link (a carousel clone) gets its own id and the suffix once', async () => {
+    const el = mount('<a href="https://x.example/" target="_blank">Docs</a>');
+    const copy = el.cloneNode(true) as HTMLElement;
+    copy.querySelector('a')!.textContent = 'Copy';
+    document.body.append(copy);
+    await Promise.resolve();
+    const original = el.querySelector('a')!;
+    const clone = copy.querySelector('a')!;
+    expect(clone.id).not.toBe(original.id);
+    expect(nameOf(clone)).toBe('Copy (opens in new tab)');
+    expect(nameOf(original)).toBe('Docs (opens in new tab)');
+  });
+
+  it('puts the suffix back when the page removed it, by the time the link is focused', () => {
+    const a = mount('<a href="https://x.example/" target="_blank">Docs</a>').querySelector('a')!;
+    document.querySelector('.a11y-hidden-text')!.remove();
+    expect(nameOf(a)).toBe('Docs');
+    a.focus();
+    expect(nameOf(a)).toBe('Docs (opens in new tab)');
+  });
+
+  it('keeps the suffix in the same shadow root as a link inside one', () => {
+    const widget = document.createElement('div');
+    document.body.append(widget);
+    const root = widget.attachShadow({ mode: 'open' });
+    root.innerHTML = '<div class="mount"><a11y-anchor><a href="https://x.example/" target="_blank">Docs</a></a11y-anchor></div>';
+    const a = root.querySelector('a')!;
+    expect(nameOf(a)).toBe('Docs (opens in new tab)');
+    const container = Array.from(root.children).find((child) => child.classList.contains('a11y-hidden-text'));
+    expect(container).toBeDefined(); // beside the mount point, not inside it
+    expect(root.querySelector('.mount .a11y-hidden-text')).toBeNull();
   });
 
   it('does not touch links without a target', () => {
@@ -47,6 +148,7 @@ describe('a11y-anchor — external links', () => {
     const a = el.querySelector('a')!;
     expect(a.hasAttribute('rel')).toBe(false);
     expect(a.hasAttribute('aria-label')).toBe(false);
+    expect(a.hasAttribute('aria-labelledby')).toBe(false);
   });
 
   it('never double-suffixes across repeated syncs (host has no attributes to change here, so trigger via a direct _sync-causing mutation)', async () => {
@@ -57,7 +159,8 @@ describe('a11y-anchor — external links', () => {
     await flush();
     a.setAttribute('data-y', '2');
     await flush();
-    expect(a.getAttribute('aria-label')).toBe('External site (opens in new tab)');
+    expect(nameOf(a)).toBe('External site (opens in new tab)');
+    expect(a.getAttribute('aria-labelledby')!.split(' ')).toHaveLength(2);
   });
   it("keeps an aria-label the consumer sets later instead of reverting it", async () => {
     const el = mount('<a href="/x" aria-label="Old">Link</a>');
@@ -70,15 +173,15 @@ describe('a11y-anchor — external links', () => {
     expect(a.hasAttribute('aria-label')).toBe(false);
   });
 
-  it('builds the new-tab label from a label the consumer changed later', async () => {
+  it('builds the new-tab name from a label the consumer changed later', async () => {
     const el = mount('<a href="https://example.com" target="_blank" aria-label="Old">Link</a>');
     const a = el.querySelector('a')!;
     a.setAttribute('aria-label', 'New');
     await flush();
-    expect(a.getAttribute('aria-label')).toBe('New (opens in new tab)');
+    expect(nameOf(a)).toBe('New (opens in new tab)');
     a.removeAttribute('target');
     await flush();
-    expect(a.getAttribute('aria-label')).toBe('New');
+    expect(nameOf(a)).toBe('New');
   });
 });
 
@@ -128,16 +231,14 @@ describe('a11y-anchor — internal same-page anchors', () => {
     expect(live.textContent).toBe('');
   });
 
-  it('Space also activates an internal anchor (native <a> only activates on Enter)', () => {
-    vi.useFakeTimers();
+  it('leaves Space to the browser on an internal anchor (it scrolls the page, as on any link)', () => {
     document.body.insertAdjacentHTML('beforeend', '<div id="section-2">Section 2</div>');
     const el = mount('<a href="#section-2">Jump</a>');
     const a = el.querySelector('a')!;
     const evt = new KeyboardEvent('keydown', { key: ' ', cancelable: true, bubbles: true });
     a.dispatchEvent(evt);
-    expect(evt.defaultPrevented).toBe(true);
-    expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
-    vi.runAllTimers();
+    expect(evt.defaultPrevented).toBe(false);
+    expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
   });
 
   it('does not wire internal-anchor handling for external/absolute links', () => {
@@ -207,11 +308,11 @@ describe('a11y-anchor — URL and missing targets', () => {
 describe('a11y-anchor — targets and reconnects', () => {
   it('only treats _blank / named targets as opening a new tab, not _self/_parent/_top', () => {
     const self = mount('<a href="https://example.com" target="_self">Home</a>').querySelector('a')!;
-    expect(self.hasAttribute('aria-label')).toBe(false);
+    expect(self.hasAttribute('aria-labelledby')).toBe(false);
     expect(self.hasAttribute('rel')).toBe(false);
 
     const named = mount('<a href="https://example.com" target="docs">Docs</a>').querySelector('a')!;
-    expect(named.getAttribute('aria-label')).toBe('Docs (opens in new tab)');
+    expect(nameOf(named)).toBe('Docs (opens in new tab)');
   });
 
   it('merges noopener/noreferrer into an existing rel instead of replacing it', () => {
@@ -219,12 +320,21 @@ describe('a11y-anchor — targets and reconnects', () => {
     expect(a.getAttribute('rel')!.split(' ').sort()).toEqual(['nofollow', 'noopener', 'noreferrer']);
   });
 
-  it('restores the original label when target is removed later', async () => {
+  it('takes off what it added when target is removed later, and only that', async () => {
     const a = mount('<a href="https://example.com" target="_blank" aria-label="Site">X</a>').querySelector('a')!;
-    expect(a.getAttribute('aria-label')).toBe('Site (opens in new tab)');
+    expect(nameOf(a)).toBe('Site (opens in new tab)');
     a.removeAttribute('target');
     await flush();
-    expect(a.getAttribute('aria-label')).toBe('Site');
+    expect(nameOf(a)).toBe('Site');
+    expect(a.hasAttribute('aria-labelledby')).toBe(false);
+    expect(a.hasAttribute('id')).toBe(false); // the id it generated
+
+    document.body.insertAdjacentHTML('beforeend', '<span id="own">Own name</span>');
+    const b = mount('<a id="kept" href="https://example.com" target="_blank" aria-labelledby="own">X</a>').querySelector('a')!;
+    b.removeAttribute('target');
+    await flush();
+    expect(b.getAttribute('aria-labelledby')).toBe('own');
+    expect(b.id).toBe('kept');
   });
 
   it('reads href at click time, so a link changed from #id to a URL is left to the browser', async () => {
@@ -369,7 +479,7 @@ describe('a11y-anchor — translated strings', () => {
   it('uses setStrings({ opensInNewTab }), relabelling mounted links', () => {
     const a = mount('<a href="https://example.com" target="_blank">Site</a>').querySelector('a')!;
     setStrings({ opensInNewTab: '(nouvel onglet)' });
-    expect(a.getAttribute('aria-label')).toBe('Site (nouvel onglet)');
+    expect(nameOf(a)).toBe('Site (nouvel onglet)');
   });
 
   it('lets new-tab-label win over setStrings, and follows it when it changes', () => {
@@ -377,9 +487,9 @@ describe('a11y-anchor — translated strings', () => {
     el.setAttribute('new-tab-label', '(neuer Tab)');
     setStrings({ opensInNewTab: '(nouvel onglet)' });
     const a = el.querySelector('a')!;
-    expect(a.getAttribute('aria-label')).toBe('Site (neuer Tab)');
+    expect(nameOf(a)).toBe('Site (neuer Tab)');
     el.removeAttribute('new-tab-label');
-    expect(a.getAttribute('aria-label')).toBe('Site (nouvel onglet)');
+    expect(nameOf(a)).toBe('Site (nouvel onglet)');
   });
 
   it('formats setStrings({ navigatedTo }) with the target name', () => {

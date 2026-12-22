@@ -26,14 +26,12 @@ import { doc } from './safe-dom.js';
  * — some build/replace generated markup (blocking-loader), some wrap existing
  * children in backdrop/wrapper chrome (modal), some manage a list of
  * programmatically-created items (snackbar). `_onShown()`/`_onHidden()` are
- * the small pieces of behavior every overlay needs regardless: standardized
- * `a11y-overlay-open`/`a11y-overlay-close` events (the old code only fired
- * its equivalent inconsistently — 4 of 10 overlays) and registration with
- * the dismiss-all registry.
+ * the small pieces of behavior every overlay needs regardless: the
+ * `a11y-overlay-open`/`a11y-overlay-close` events, fired by every overlay,
+ * and registration with the dismiss-all registry.
  *
  * Body-mounting: on connect, the element moves itself to be a direct child
- * of `document.body` if it isn't already — matching the old framework's
- * constructor-time force-mount — so a `position: fixed` backdrop/wrapper
+ * of `document.body` if it isn't already, so a `position: fixed` backdrop/wrapper
  * isn't clipped or offset by an ancestor's `overflow`/`transform`. This
  * happens once, independent of `open`/`_show()`/`_hide()` churn. The
  * parent it left is recorded, so `removeOverlaysWithin(host)` can remove it

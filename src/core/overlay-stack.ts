@@ -5,10 +5,7 @@ import { doc, prop } from './safe-dom.js';
 /**
  * Tracks every currently-open overlay instance so a consumer's own SPA
  * router (or anything else) can force-dismiss all of them, e.g. on
- * navigation — the framework-agnostic replacement for the old
- * `Lifecycle.onViewUnmount` global hook, which only `notification-banner`
- * used and `snackbar` deliberately opted out of. That asymmetry is
- * preserved: nothing here calls `dismissAllOverlays()` automatically, a
+ * navigation. Nothing here calls `dismissAllOverlays()` automatically: a
  * consumer wires it into their own navigation event if they want it.
  */
 export function registerOpenOverlay(overlay: Dismissible): void {

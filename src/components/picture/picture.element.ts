@@ -1,9 +1,9 @@
 import { A11yWrapperElement } from '../../core/a11y-wrapper-element.js';
 import { syncAttr, syncClass, syncText } from '../../core/dom-sync.js';
 import { doc } from '../../core/safe-dom.js';
+import { GENERATED_ATTR } from '../../core/wrapper-parts.js';
 
 /** Marks the markup this element builds itself (in generated mode), so it never mixes it up with the consumer's. */
-const GENERATED = 'data-a11y-generated';
 
 /** One `<source>` of a generated `<picture>`. */
 export interface PictureSource {
@@ -169,7 +169,7 @@ export class PictureElement extends A11yWrapperElement {
     else this._removeGenerated();
 
     const img = generated
-      ? this.querySelector<HTMLImageElement>(`:scope > picture[${GENERATED}] > img`)
+      ? this.querySelector<HTMLImageElement>(`:scope > picture[${GENERATED_ATTR}] > img`)
       : this.querySelector('img');
     if (!img) {
       // The image went away (src removed, authored <img> taken out): drop what it set, so
@@ -189,7 +189,7 @@ export class PictureElement extends A11yWrapperElement {
     syncClass(this, 'a11y-picture', true);
     syncAttr(this, 'role', 'figure');
 
-    const caption = generated ? this.querySelector(`:scope > figcaption[${GENERATED}]`) : this.querySelector('figcaption');
+    const caption = generated ? this.querySelector(`:scope > figcaption[${GENERATED_ATTR}]`) : this.querySelector('figcaption');
     const hasCaption = !!caption?.textContent?.trim();
     const isDecorative = img.getAttribute('alt') === '' && !hasCaption;
 
@@ -198,17 +198,17 @@ export class PictureElement extends A11yWrapperElement {
 
   /** Builds `<picture>` (sources, then the fallback `<img>`) and the caption from this element's attributes/properties. */
   private _syncGenerated(): void {
-    let picture = this.querySelector<HTMLPictureElement>(`:scope > picture[${GENERATED}]`);
+    let picture = this.querySelector<HTMLPictureElement>(`:scope > picture[${GENERATED_ATTR}]`);
     if (!picture) {
       picture = doc.createElement('picture');
-      picture.setAttribute(GENERATED, '');
+      picture.setAttribute(GENERATED_ATTR, '');
       picture.append(doc.createElement('img'));
       this.prepend(picture);
     }
     const img = picture.querySelector<HTMLImageElement>(':scope > img')!;
 
     const sources = this.sources.filter((source) => source.src);
-    let elements = [...picture.querySelectorAll<HTMLSourceElement>(':scope > source')];
+    const elements = [...picture.querySelectorAll<HTMLSourceElement>(':scope > source')];
     // Add or remove only the difference, so unchanged sources aren't reloaded.
     while (elements.length < sources.length) {
       const source = doc.createElement('source');
@@ -237,7 +237,7 @@ export class PictureElement extends A11yWrapperElement {
       console.warn('<a11y-picture> has no alt — describe the image, or set alt="" if it is decorative.');
     }
 
-    let caption = this.querySelector<HTMLElement>(`:scope > figcaption[${GENERATED}]`);
+    let caption = this.querySelector<HTMLElement>(`:scope > figcaption[${GENERATED_ATTR}]`);
     const text = this.caption.trim();
     if (!text) {
       caption?.remove();
@@ -245,14 +245,14 @@ export class PictureElement extends A11yWrapperElement {
     }
     if (!caption) {
       caption = doc.createElement('figcaption');
-      caption.setAttribute(GENERATED, '');
+      caption.setAttribute(GENERATED_ATTR, '');
     }
     if (caption.previousElementSibling !== picture) picture.after(caption);
     syncText(caption, text);
   }
 
   private _removeGenerated(): void {
-    for (const el of this.querySelectorAll(`:scope > [${GENERATED}]`)) el.remove();
+    for (const el of this.querySelectorAll(`:scope > [${GENERATED_ATTR}]`)) el.remove();
   }
 
   private _setOptionalAttr(name: string, value: string | number | null | undefined): void {

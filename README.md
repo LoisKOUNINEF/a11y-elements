@@ -146,6 +146,7 @@ my-widget { --a11y-spinner-animation-name: my-widget-spin; }
 * Instead of `tokens.css` or `a11y-dark.css`, set the `--a11y-color-*` semantic variables on your own element. Custom properties inherit into every element inside it.
 * In a shadow root, adopt the file as is (`adoptedStyleSheets`, or a `<link>` inside the root). Keyframes declared in a shadow root apply there, so the complete files work.
 * Overlays move to `document.body`, out of a widget's element and out of any shadow root, so they aren't styled there. The exception is `<a11y-tooltip portal="none">`, which stays where it's written (see [`a11y-tooltip`](#a11y-tooltip)). `tooltip.css` has no `:root`, `html` or `body` rule, so it compiles under a widget's tags as is.
+* `<a11y-anchor>`'s new-tab suffix, the only node it adds, goes at the end of the link's shadow root, or of `<body>` for a light-DOM widget: never inside your widget's markup. It is never displayed, so it needs no styles.
 * Inside a shadow root, two behaviors look ids up in the document, so they find nothing: `<a11y-tabs>`'s handling of same-page links and hashes, and `<a11y-anchor>`'s `aria-labelledby` text.
 
 ### Trusted Types (CSP)
@@ -245,7 +246,7 @@ setStrings({
 | `reorderMoved` | `{name} moved to position {position} of {count}.` | a move button, or a drag | — |
 | `treeSelectedCount` | `{count} selected` | a range or select all in `<a11y-tree selection="multiple">` | — |
 | `treeItemSelected` / `treeItemDeselected` | `{name} selected` / `{name} deselected` | a toggle in `<a11y-tree selection="multiple">` | — |
-| `working` | `Working…` | what `<a11y-button>` announces when it becomes `busy` | `busy-label` |
+| `buttonBusy` | `Working…` | what `<a11y-button>` announces when it becomes `busy` | `busy-label` |
 
 * An instance attribute wins over `setStrings()`, which wins over the default. Keys you leave out keep their current value.
 * Elements already on the page update right away, so calling it again on a language switch is enough.
@@ -294,8 +295,8 @@ runHostContract(host, { describe, it, expect }, { trustedRawSanitized: true }); 
 
 Enhances a real `<a href>`:
 
-* **Same-page links** (`href="#id"`) smooth-scroll to the target (instantly under `prefers-reduced-motion: reduce`), move focus to it, and announce the navigation to screen readers by the target's `aria-label`, `aria-labelledby` or heading, falling back to its `id`. The target is made focusable with `tabindex="-1"` while focused; a `tabindex` it already had is restored on blur. The fragment is still added to the URL and history (with `history.pushState()`, so no `hashchange` event and no `:target` update). A link whose target doesn't exist, or whose fragment is malformed, is left to the browser. Space activates too.
-* **New-tab links** (`target="_blank"` or a named target) get `rel="noopener noreferrer"` and "(opens in new tab)" appended to their accessible name.
+* **Same-page links** (`href="#id"`) smooth-scroll to the target (instantly under `prefers-reduced-motion: reduce`), move focus to it, and announce the navigation to screen readers by the target's `aria-label`, `aria-labelledby` or heading, falling back to its `id`. The target is made focusable with `tabindex="-1"` while focused; a `tabindex` it already had is restored on blur. The fragment is still added to the URL and history (with `history.pushState()`, so no `hashchange` event and no `:target` update). A link whose target doesn't exist, or whose fragment is malformed, is left to the browser. As on any link, Enter follows it and Space scrolls the page.
+* **New-tab links** (`target="_blank"` or a named target) get `rel="noopener noreferrer"` and "(opens in new tab)" appended to their accessible name. The link names itself plus the suffix: `aria-labelledby="<its id> <suffix id>"`. Its own name stays whatever it is, and stays current: its text (also when your framework edits it), an `<img alt>`, or its `aria-label`, which is never rewritten. A link with its own `aria-labelledby` keeps it, with the suffix id added at the end. A link without an `id` gets a generated one. Nothing is inserted inside the link or the element: the suffix is a `hidden` element in a container at the end of `<body>`, or at the end of the link's shadow root, shared by every link and every copy of the library. Modals never make that container `inert`.
 
 Both strings can be [translated](#translating-built-in-strings).
 
@@ -352,7 +353,7 @@ The initials are set in Arial rather than the page font, so they fit the circle 
 Enhances one real `<button>`, its direct child, with two states a native button can't express accessibly. The button stays the button: its look, content, `type` and listeners are yours.
 
 * **Unavailable, with a reason** (`disabled-reason`). `disabled` takes a button out of the tab order, so keyboard and screen-reader users never find it or learn why it can't be used. This keeps it focusable instead, with `aria-disabled="true"` and the reason as its description (a visually hidden sibling linked through `aria-describedby`, after any ids you set). A click does nothing, and neither do Enter, Space or a form's implicit submission (Enter in a field), which all go through `click`: it's stopped in the capture phase on `<a11y-button>`, before your listeners, and its default is prevented.
-* **Busy** (`busy`). Unavailable the same way, so there's no double submit, with `aria-busy="true"`, a spinner drawn after the button's content (a CSS `::after`, so nothing is added to its name), and one polite announcement each time it starts.
+* **Busy** (`busy`). Unavailable the same way, so there's no double submit (`aria-disabled="true"`), with a spinner drawn after the button's content (a CSS `::after`, so nothing is added to its name), and one polite announcement each time it starts.
 
 Without either attribute, the button is left as you wrote it. An `aria-disabled` you set yourself is kept, and styled as unavailable. For a toggle, put `aria-pressed` on the button and flip it in your click handler: no wrapper needed.
 
@@ -369,7 +370,7 @@ Without either attribute, the button is left as you wrote it. An `aria-disabled`
 | Name | Kind | Default | Description |
 | --- | --- | --- | --- |
 | `disabled-reason` | attribute / property (`disabledReason`) | — | Makes the button unavailable and describes why. Empty or absent: available. |
-| `busy` | attribute / property | absent | Makes the button unavailable, sets `aria-busy` and shows the spinner. |
+| `busy` | attribute / property | absent | Makes the button unavailable and shows the spinner. |
 | `busy-label` | attribute | `Working…` | What's announced when `busy` starts. |
 | `unavailable` | property (read-only) | — | Whether clicks are blocked (`busy` or a reason). |
 
@@ -387,7 +388,7 @@ A `<button>` with no accessible name (no text, `aria-label`, `aria-labelledby` o
 | `--a11y-button-disabled-cursor` | `not-allowed` |
 | `--a11y-button-spinner-animation-name` | `a11y-spinner-spin` |
 | `--a11y-button-spinner-color` | `currentColor` |
-| `--a11y-button-spinner-duration` | `0.8s` |
+| `--a11y-button-spinner-duration` | `0.8s` (4× under `prefers-reduced-motion`) |
 | `--a11y-button-spinner-gap` | `0.5em` |
 | `--a11y-button-spinner-size` | `1em` |
 | `--a11y-button-spinner-thickness` | `2px` |
@@ -537,7 +538,7 @@ Options use the `--a11y-checkbox-*` variables above.
 | `--a11y-checkbox-group-legend-font-size` | `0.875rem` |
 | `--a11y-checkbox-group-legend-margin-bottom` | `0.5rem` |
 | `--a11y-checkbox-group-options-gap` | `0.5rem` |
-| `--a11y-checkbox-group-select-all-border` | `1px solid #e5e7eb` |
+| `--a11y-checkbox-group-select-all-border` | `1px solid #d1d5db` (`--a11y-color-border`) |
 | `--a11y-checkbox-group-select-all-padding-bottom` | `0.5rem` |
 
 </details>
@@ -849,7 +850,7 @@ A `*` marks a required field. It's CSS only and hidden from screen readers, whic
 | --- | --- | --- | --- |
 | `for` | attribute | — | Id of the control to label, when used outside a field. |
 | `required` | attribute | absent | Shows the required marker outside a field (inside one, it follows the control's `required`). |
-| `label` | property | — | The rendered `<label>` element. |
+| `label` | property | — | The rendered `<label>` element. Reading it renders it first if it isn't yet. |
 
 <details>
 <summary>CSS variables</summary>
@@ -988,7 +989,7 @@ A labelled progress bar around a native `<progress>`. Without `value`, it shows 
 | `--a11y-progress-color-surface` | `#f3f4f6` |
 | `--a11y-progress-color-text-muted` | `#6b7280` |
 | `--a11y-progress-gap` | `0.25rem` |
-| `--a11y-progress-indeterminate-duration` | `1.5s` |
+| `--a11y-progress-indeterminate-duration` | `1.5s` (4× under `prefers-reduced-motion`) |
 | `--a11y-progress-label-font-size` | `0.875rem` |
 | `--a11y-progress-label-font-weight` | `500` |
 
@@ -1233,7 +1234,7 @@ Size presets: add `a11y-spinner--sm`, `a11y-spinner--lg` or `a11y-spinner--xl` t
 | `--a11y-spinner-animation-name` | `a11y-spinner-spin` |
 | `--a11y-spinner-border-radius` | `50%` |
 | `--a11y-spinner-color` | `#2563eb` |
-| `--a11y-spinner-duration` | `1s` |
+| `--a11y-spinner-duration` | `1s` (4× under `prefers-reduced-motion`) |
 | `--a11y-spinner-size` | `2rem` |
 | `--a11y-spinner-size-lg` | `3rem` |
 | `--a11y-spinner-size-sm` | `1rem` |
@@ -1308,7 +1309,7 @@ Turns your own tab buttons and panels into the WAI-ARIA Tabs pattern (automatic 
 ```
 
 * Sets the roles, `aria-selected`, `aria-controls`/`aria-labelledby` (ids generated when missing) and a roving `tabindex`. Hidden panels get `hidden`. A panel gets `tabindex="0"` unless it already has a `tabindex`.
-* Arrow keys move the selection and focus (Left/Right, or Up/Down with `orientation="vertical"`, mirrored in right-to-left text). Home/End go to the first/last tab. Disabled tabs (`disabled` or `aria-disabled="true"`) are skipped.
+* Arrow keys move the selection and focus (Left/Right, or Up/Down with `orientation="vertical"`, mirrored in right-to-left text). Home/End go to the first/last tab. As the APG recommends, a tab with `aria-disabled="true"` still gets focus, so keyboard and screen-reader users can find it, but it's never selected (by keys, a click or `selected`). A natively disabled one (`<button disabled>`) can't take focus, so it's skipped.
 * A same-page link (`<a href="#id">`, or this page's own URL with `#id`; in the page or in a shadow root; with or without `<a11y-anchor>`) whose target is in a hidden panel selects that panel first. So do `hashchange` and the page's initial hash, even when its target is added after the element connects (it's then scrolled into view).
 * Tabs and panels inside a nested `<a11y-tabs>` belong to it.
 
@@ -1626,19 +1627,21 @@ Framework template bindings (event directives, declarative listeners) usually ru
 They also share:
 
 * A focus trap (Tab stays inside, focus returns to the trigger on close) and a page scroll lock (`html.a11y-no-scroll`, `overflow: hidden`). If the page had a classic scrollbar, the lock also adds `html.a11y-no-scroll--gutter` (`scrollbar-gutter: stable`), so the page keeps its width while the scrollbar is gone.
-* While open, the rest of `<body>` is made `inert`, so keyboard and screen reader users can't reach the page behind it. Toast and banner regions (`<a11y-snackbar>`, `<a11y-notification-banner>`) are left out, so their messages are still announced. Elements that were already `inert` stay that way.
+* While open, the rest of `<body>` is made `inert`, so keyboard and screen reader users can't reach the page behind it. Toast and banner regions (`<a11y-snackbar>`, `<a11y-notification-banner>`) are left out, so their buttons stay usable, and so is `announce()`'s region, which reads their messages. Elements that were already `inert` stay that way.
 * Tab also reaches controls inside other web components' open shadow roots. Closed shadow roots can't be seen into.
 * Escape, a click on the backdrop, or the × close button close it, unless it's `non-dismissible`. An Escape that something inside already handled (`preventDefault()`, e.g. a combobox closing its list, or a tooltip) doesn't close it.
-* `non-dismissible`, `dialog-label` (and `fullscreen` / `edge`) also apply when changed while it's open.
+* `non-dismissible`, `dialog-label`, `dialog-description` (and `alert` / `fullscreen` / `edge`) also apply when changed while it's open.
 * On open, focus moves to `initial-focus` if set, else to a descendant with `autofocus`, else to the first focusable element. That's the × close button when it's dismissible.
 * That focus is given once the dialog is shown, after its open transition. Until then focus is on the dialog itself: VoiceOver misses a focus given while the dialog is just inserted, and then reads nothing in it. If the user moves focus meanwhile, it's left there.
 * On close, focus goes back to the element that had it before opening. If that element left the page meanwhile (say the dialog deleted the list item whose button opened it), focus goes to `fallback-focus` instead, else it's lost to `<body>`.
-* The dialog is named after its first heading (`aria-labelledby`), or `dialog-label`.
+* The dialog is named after its first heading (`aria-labelledby`), or `dialog-label`. `dialog-description` points at its message (`aria-describedby`), which screen readers then read as it opens.
+* It is a `dialog`. `<a11y-emergency-dialog>`, `<a11y-modal alert>` and `confirmDialog()` are `alertdialog`s instead: an urgent dialog that needs an answer, which screen readers announce as an alert. Give one a `dialog-description`, so its message is read too.
 
 | Name | Kind | Default | Description |
 | --- | --- | --- | --- |
 | `non-dismissible` | attribute | absent | No close button, no Escape, no backdrop click: close it from code. |
 | `dialog-label` | attribute | — | Accessible name (`aria-label`) when there's no heading. |
+| `dialog-description` | attribute | — | The dialog's message, read as it opens (`aria-describedby`): an `id`, else a selector, looked up inside the dialog. |
 | `close-label` | attribute | `Close dialog` | Accessible name of the × close button. See [Translating built-in strings](#translating-built-in-strings). |
 | `initial-focus` | attribute | — | The element to focus on open: an `id`, else a selector, looked up inside the dialog. Ignored if it's missing or can't take focus. |
 | `fallback-focus` | attribute | — | The element to focus on close when the one that opened the dialog is gone: an `id`, else a selector, looked up in the document. Give it `tabindex="-1"` if it isn't focusable (a heading, say). |
@@ -1667,7 +1670,7 @@ Your own subclass of `A11yAnchoredOverlayElement` (`a11y-elements/overlays/core/
 
 #### Menus (`<a11y-dropdown>`, `<a11y-context-menu>`)
 
-Items are your own children with `role="menuitem"`, `"menuitemcheckbox"` or `"menuitemradio"`. Arrow keys, Home and End move between them, typing a letter moves to the next item whose name starts with it (repeat it to cycle, or type a few letters quickly), and Enter/Space fire a real `click`. The menu closes after an item is clicked or when focus leaves it. Mark an item `aria-disabled="true"` (or, on a `<button>`, `disabled`) to skip it: the keyboard passes over it, and a click on it reaches none of its listeners.
+Items are your own children with `role="menuitem"`, `"menuitemcheckbox"` or `"menuitemradio"`. Arrow keys, Home and End move between them, typing a letter moves to the next item whose name starts with it (repeat it to cycle, or type a few letters quickly), and Enter/Space fire a real `click`. The menu closes after an item is clicked or when focus leaves it. Mark an item `aria-disabled="true"` to make it unavailable: as the APG recommends, it still gets focus from the arrows, Home/End and typeahead, so users can find it, but Enter, Space and a click on it reach none of its listeners and keep the menu open. The menu opens on the first available item (the last with ↑ on a dropdown's trigger), past any `aria-disabled` ones; on the first item if every item is `aria-disabled`. A natively disabled `<button disabled>` item can't take focus, so the keyboard skips it.
 
 Checkbox and radio items keep their own `aria-checked`, and show a ✓ or ● when checked. A click or Enter toggles a checkbox item, or checks a radio item and unchecks the other radio items of its `role="group"` (or of the menu, outside a group), then closes the menu. Space does the same but keeps the menu open, to set several in a row. Your click listener already sees the new `aria-checked`, and `preventDefault()` in it undoes the change.
 
@@ -1699,7 +1702,9 @@ Checkbox and radio items keep their own `aria-checked`, and show a ✓ or ● wh
 
 ### `a11y-blocking-loader`
 
-A full-screen loading overlay that can't be dismissed. While open, the rest of the page is `inert` and focus moves onto the loader; both are restored on close. Its message is also announced through [`announce()`](#announcements). Contains an `<a11y-spinner>` (registered automatically).
+A full-screen loading overlay that can't be dismissed. While open, the rest of the page is `inert` and focus moves onto the loader; both are restored on close. Contains an `<a11y-spinner>` (registered automatically).
+
+How it's read: the loader isn't a live region, and its spinner and text are hidden from screen readers. Its message is announced assertively through [`announce()`](#announcements) when it opens, and again each time `message` changes while it's open, so every step of a multi-step message is read once. **In your tests**, find it by its tag or its `.a11y-blocking-loader-overlay` class, not by the `alert` role.
 
 ```html
 <a11y-blocking-loader id="saving" message="Saving your changes…"></a11y-blocking-loader>
@@ -1782,7 +1787,7 @@ A panel that slides in from a screen edge. Behaves like `<a11y-modal>` (see [Dia
 | --- | --- | --- | --- |
 | `edge` | attribute / property (read-only) | `right` | `left`, `right`, `top` or `bottom`. Read when the drawer opens. |
 
-Also takes the shared [dialog](#dialogs) options: `non-dismissible`, `dialog-label`, `close-label`, `initial-focus`, `fallback-focus`, `dismissible` and `onClose`. See [Common to all overlays](#common-to-all-overlays) for `open`, `show()` / `close()`, the open/close events and `dismissAllOverlays()`.
+Also takes the shared [dialog](#dialogs) options: `non-dismissible`, `dialog-label`, `dialog-description`, `close-label`, `initial-focus`, `fallback-focus`, `dismissible` and `onClose`. See [Common to all overlays](#common-to-all-overlays) for `open`, `show()` / `close()`, the open/close events and `dismissAllOverlays()`.
 
 <details>
 <summary>CSS variables</summary>
@@ -1838,12 +1843,12 @@ No attributes of its own. It takes the shared [anchored-overlay](#anchored-overl
 
 ### `a11y-emergency-dialog`
 
-A modal the user can't dismiss: no close button, no Escape, no backdrop click, whatever its attributes say. For things that must be resolved on purpose, e.g. "your session is about to expire". Close it from code.
+A modal the user can't dismiss: no close button, no Escape, no backdrop click, whatever its attributes say. For things that must be resolved on purpose, e.g. "your session is about to expire". Close it from code. It's an `alertdialog`, so screen readers announce it as an alert; point `dialog-description` at its message so that's read too.
 
 ```html
-<a11y-emergency-dialog id="session">
+<a11y-emergency-dialog id="session" dialog-description="session-message">
     <h2>Session expiring</h2>
-    <p>You'll be signed out in 2 minutes.</p>
+    <p id="session-message">You'll be signed out in 2 minutes.</p>
     <div class="a11y-modal-buttons">
         <button id="stay">Stay signed in</button>
     </div>
@@ -1856,7 +1861,7 @@ document.getElementById('stay').addEventListener('click', () => {
 });
 ```
 
-From the shared [dialog](#dialogs) options, only `dialog-label` and `onClose` apply. See [Common to all overlays](#common-to-all-overlays) for `open`, `show()` / `close()`, the open/close events and `dismissAllOverlays()`. It uses the modal's CSS variables, plus:
+From the shared [dialog](#dialogs) options, only `dialog-label`, `dialog-description` and `onClose` apply. See [Common to all overlays](#common-to-all-overlays) for `open`, `show()` / `close()`, the open/close events and `dismissAllOverlays()`. It uses the modal's CSS variables, plus:
 
 <details>
 <summary>CSS variables</summary>
@@ -1873,7 +1878,7 @@ Content pinned to a corner or edge of the viewport: a floating button that opens
 
 It works in one of two modes:
 
-* **Controls mode:** with `controls="<id>"`, its trigger opens and closes that overlay. The trigger is a `[data-floating-trigger]` child, else the first button. It gets `aria-controls`, an `aria-expanded` kept in sync with the overlay however it closes, and `aria-haspopup` (`dialog` for a modal, drawer, emergency dialog or `interactive` popover; `menu` for a dropdown or context menu). A popover or dropdown with no anchor is anchored to the trigger.
+* **Controls mode:** with `controls="<id>"`, its trigger opens and closes that overlay. The trigger is a `[data-floating-trigger]` child, else the first button. It gets `aria-controls`, an `aria-expanded` kept in sync with the overlay however it closes, and `aria-haspopup` from the overlay's `popupRole`: `dialog` for a modal, drawer, emergency dialog, `interactive` popover or your own subclass of `A11yModalOverlayElement`; `menu` for a dropdown or context menu (override the `popupRole` getter in your own overlay to change it; read only attributes there, since it's also read before the element is upgraded). An overlay whose tag is defined later, from a lazily loaded bundle, gets its value once it's defined. A popover or dropdown with no anchor is anchored to the trigger. The overlay and the trigger are followed: an overlay rendered after the element, or replaced by a new element with the same `id`, and a trigger your framework re-renders, are wired as they appear.
 * **Expandable mode:** with `expandable`, its content goes into a panel (`role="dialog"`, not modal) that a launcher button expands. The launcher is a `[data-floating-trigger]` child, else a generated button showing `label`. Expanding moves focus to the panel's first control. Escape, a click outside, the panel's × or the launcher collapse it, and focus returns to the launcher. The panel is named by `panel-label`, else its first heading, else `label`.
 
 ```html
@@ -1931,6 +1936,9 @@ Offsets add the device's safe-area inset (`env(safe-area-inset-*)`). The stackin
 | `--a11y-floating-launcher-color-background` | `#111827` |
 | `--a11y-floating-launcher-color-text` | `#ffffff` |
 | `--a11y-floating-launcher-padding` | `0 1rem` |
+| `--a11y-floating-launcher-shadow-blur` | `10px` |
+| `--a11y-floating-launcher-shadow-fade` | `80%` |
+| `--a11y-floating-launcher-shadow-offset-y` | `2px` |
 | `--a11y-floating-launcher-size` | `3rem` |
 | `--a11y-floating-max-width` | `calc(100vw - 2rem)` |
 | `--a11y-floating-offset` | `1rem` |
@@ -1976,16 +1984,17 @@ document.getElementById('open-settings').addEventListener('click', () => {
 | Name | Kind | Default | Description |
 | --- | --- | --- | --- |
 | `fullscreen` | attribute | absent | Fills the viewport, without the backdrop gutter. Read when the modal opens. |
+| `alert` | attribute / property | absent | An urgent dialog that needs an answer: `role="alertdialog"`, announced as an alert. Pair it with `dialog-description`. |
 
 **Size:** the dialog is as tall as its content and up to `32rem` wide, inside the backdrop's padding (`--a11y-modal-overlay-padding`). Longer content scrolls inside it. Change the size with `--a11y-modal-width`, `--a11y-modal-height`, `--a11y-modal-max-width` and `--a11y-modal-max-height`. Set `--a11y-modal-width` and `--a11y-modal-height` to `100%` to fill the padded area, as before 0.5.0. `<a11y-emergency-dialog>` is sized the same way.
 
-Also takes the shared [dialog](#dialogs) options: `non-dismissible`, `dialog-label`, `close-label`, `initial-focus`, `fallback-focus`, `dismissible` and `onClose`. See [Common to all overlays](#common-to-all-overlays) for `open`, `show()` / `close()`, the open/close events and `dismissAllOverlays()`.
+Also takes the shared [dialog](#dialogs) options: `non-dismissible`, `dialog-label`, `dialog-description`, `close-label`, `initial-focus`, `fallback-focus`, `dismissible` and `onClose`. See [Common to all overlays](#common-to-all-overlays) for `open`, `show()` / `close()`, the open/close events and `dismissAllOverlays()`.
 
 `.a11y-modal-buttons` is an optional footer-row class for your own buttons. It lays them out in a row, and gives plain `<button>`s a default look (padding, font size, hover colors). Those styles have zero specificity (`:where()`), so any class on your buttons overrides them. They also sit in the `a11y-elements` cascade layer, so any CSS of yours that isn't in a layer wins. If your own styles are layered (Tailwind's `@layer utilities`, for example), declare the order first so yours win: `@layer a11y-elements, base, components, utilities;`. With `danger: true`, `confirmDialog()`'s confirm button uses `--a11y-color-danger` for its text and hover background.
 
 #### Confirmation dialogs: `confirmDialog()`
 
-`confirmDialog()` asks a yes/no question in a temporary modal, and resolves `true` only when the confirm button is pressed. Every other close (Cancel, Escape, the backdrop, ×, `dismissAllOverlays()`) resolves `false`. Focus starts on Cancel, so a stray Enter doesn't confirm. The modal is removed once closed. It isn't authored inside any component, so `removeOverlaysWithin()` doesn't see it: on a SPA navigation, close it with `dismissAllOverlays()` (which resolves it `false`), or remove `a11y-modal.a11y-confirm` yourself.
+`confirmDialog()` asks a yes/no question in a temporary modal, and resolves `true` only when the confirm button is pressed. Every other close (Cancel, Escape, the backdrop, ×, `dismissAllOverlays()`) resolves `false`. Focus starts on Cancel, so a stray Enter doesn't confirm. It's an `alertdialog` described by its `message`, so screen readers announce it as an alert and read the message. The modal is removed once closed. It isn't authored inside any component, so `removeOverlaysWithin()` doesn't see it: on a SPA navigation, close it with `dismissAllOverlays()` (which resolves it `false`), or remove `a11y-modal.a11y-confirm` yourself.
 
 ```js
 import { confirmDialog } from 'a11y-elements/overlays/modal';
@@ -2073,8 +2082,12 @@ window.addEventListener('popstate', () => document.getElementById('banners').dis
 | `max-stack` | attribute | `3` | How many banners show at once; the rest wait in a queue and show as earlier ones are dismissed. |
 | `dismiss-label` | attribute | `Dismiss` | Accessible name of each banner's × button. See [Translating built-in strings](#translating-built-in-strings). |
 | `maxStack` | property | `3` | Same as `max-stack`. `setMaxStack(n)` is an alias. |
-| `show(message, options)` | method | — | Shows a banner (or queues it). |
+| `notify(message, options)` | method | — | Shows a banner (or queues it). `show(message, options)` still works but is deprecated. |
 | `dismissAll()` | method | — | Closes every banner (calling their `onClose`) and drops the queued ones silently. |
+
+How it's read: as for toasts, a banner isn't a live region. Its message is announced once through [`announce()`](#announcements), assertively for `error`, politely otherwise, without its buttons.
+
+**In your tests**, find a banner by its class or its text (`.a11y-notification-banner`, `.a11y-notification-banner--error`, `.a11y-notification-banner__message`, or `getByText(…)`), not by role: it has no `alert` or `status` role.
 
 It's a page region, not an open/close overlay: it fires no open/close events and `dismissAllOverlays()` leaves it alone. Like every overlay it moves itself to `<body>`; see [Overlays in a framework](#overlays-in-a-framework) for `removeOverlaysWithin()`.
 
@@ -2082,7 +2095,7 @@ It's a page region, not an open/close overlay: it fires no open/close events and
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `type` | `info` | `info`, `success`, `warning` or `error` (`error` uses `role="alert"`). |
+| `type` | `info` | `info`, `success`, `warning` or `error` (`error` is announced assertively). |
 | `position` | `--a11y-notification-banner-position`, else `top` | `top` or `bottom`. |
 | `actionText` / `onAction` | — | Adds an action button; clicking it dismisses the banner, then runs `onAction` (if any). |
 | `onClose` | — | Called once the banner is gone: × button, action button (after `onAction`), `dismissAll()`, or the region removed from the page. Not called for a queued banner that never showed. |
@@ -2188,15 +2201,19 @@ notify(h('span', null, 'Saved. ', h('a', { href: '/files' }, 'View files'))); //
 | `notify(message, options)` | method | — | Shows a toast (or queues it). |
 | `dismissAll()` | method | — | Removes every showing toast (calling its `onClose`) and drops queued ones silently, without running `onAction`. |
 
+How it's read: a toast isn't a live region itself. Its message, as text, is announced once through [`announce()`](#announcements): assertively for `error` (it interrupts), politely for the other types (it waits its turn). The × and action buttons aren't read with it; they stay reachable with Tab. (A live toast inside a live region was read twice by VoiceOver, with "Dismiss" each time.)
+
+**In your tests**, find a toast by its class or its text (`.a11y-snackbar`, `.a11y-snackbar--error`, `.a11y-snackbar__message`, or `getByText('Saved')`), not by role: it has no `alert` or `status` role. What it announces is in `announce()`'s regions (`.a11y-live-announcer`).
+
 It's a page region, not an open/close overlay: it fires no open/close events and `dismissAllOverlays()` leaves it alone, so toasts outlive a SPA navigation while the region stays in the page. Call `dismissAll()` to clear them. Removing the region from the document (e.g. with `removeOverlaysWithin()`) drops its toasts, queued ones included, and cancels their timers; re-adding it starts empty. A toast enqueued while the region is detached waits until it's back in the page. Like every overlay it moves itself to `<body>`; see [Overlays in a framework](#overlays-in-a-framework) for `removeOverlaysWithin()`.
 
-A `message` is text: a string is inserted as text, never parsed. A DOM node (e.g. built with `h()` from `a11y-elements/core`) is inserted as is. For markup, pass `raw(markup)` from `a11y-elements/core`. It's sanitized against script injection (no scripts, `<style>`, event handlers or `javascript:` URLs). It also drops an `id` or `name` that would shadow a built-in of `document` or of a `<form>` (DOM clobbering: `name="createElement"`, `name="action"`, `id="body"`, …), or a name a form or image on the page already has. That's a basic XSS filter, not a full sanitizer like DOMPurify: forms, links, images and `style` attributes still pass, so untrusted markup can still look like your UI (phishing). Pass user data as text, or run it through DOMPurify first. `trustedRaw(markup)` skips that, for markup you wrote yourself. A framework that [replaces the library's sanitizer](#host-integration-a-frameworks-own-sanitizer) may still sanitize it (Nutin does, keeping its `id`/`name` values). The same goes for `<a11y-notification-banner>`.
+A `message` is text: a string is inserted as text, never parsed. A DOM node (e.g. built with `h()` from `a11y-elements/core`) is inserted as is. For markup, pass `raw(markup)` from `a11y-elements/core`. It's sanitized against script injection (no scripts, `<style>`, event handlers or `javascript:` URLs). It also drops an `id` or `name` that would shadow a built-in of `document` or of a `<form>` (DOM clobbering: `name="createElement"`, `name="action"`, `id="body"`, …), or a name a form or image on the page already has. That's a basic XSS filter, not a full sanitizer like DOMPurify: forms, links, images and `style` attributes still pass, so untrusted markup can still look like your UI (phishing), or cover the page (`style="position:fixed;inset:0"`) and take its clicks. Pass user data as text, or run it through DOMPurify first. `trustedRaw(markup)` skips that, for markup you wrote yourself. A framework that [replaces the library's sanitizer](#host-integration-a-frameworks-own-sanitizer) may still sanitize it (Nutin does, keeping its `id`/`name` values). The same goes for `<a11y-notification-banner>`.
 
 `notify()` options (method and convenience export):
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `type` | `info` | `info`, `success`, `warning` or `error` (`error` uses `role="alert"`). |
+| `type` | `info` | `info`, `success`, `warning` or `error` (`error` is announced assertively). |
 | `position` | `--a11y-snackbar-position`, else `bottom` | `top`, `bottom`, `top-left`, `top-right`, `bottom-left` or `bottom-right`. |
 | `duration` | `3000` (`10000` with an action) | Time on screen, in ms, not counting hover/focus. `Infinity` keeps the toast until it's dismissed. |
 | `actionText` / `onAction` | — | Adds an action button; clicking it dismisses the toast and runs `onAction`. |
@@ -2374,7 +2391,7 @@ Every visual value — color, size, spacing, radius, timing — is a plain CSS c
 
 That means customizing is just CSS — no Sass, no build step, no dependency on this package's own tooling.
 
-Every class this library adds is prefixed `a11y-` (e.g. `.a11y-modal-wrapper`, `.a11y-checkbox__input`, `html.a11y-no-scroll`), so it won't collide with your own class names. The shipped styles respect `prefers-reduced-motion`.
+Every class this library adds is prefixed `a11y-` (e.g. `.a11y-modal-wrapper`, `.a11y-checkbox__input`, `html.a11y-no-scroll`), so it won't collide with your own class names. The shipped styles respect `prefers-reduced-motion`: slides and decorative motion stop (the drawer fades instead), and loading indicators (spinners, the busy button, an indeterminate progress bar) keep moving, 4× slower, so they still show that something is happening.
 
 ### Retheme globally
 

@@ -120,3 +120,28 @@ describe('A11yPassiveOverlayElement', () => {
     vi.useRealTimers();
   });
 });
+
+describe('A11yPassiveOverlayElement — a subclass written for 1.6', () => {
+  class OldStyleRegion extends A11yPassiveOverlayElement {
+    container: HTMLElement | undefined;
+    override connectedCallback(): void {
+      super.connectedCallback();
+      this.container ??= this.appendChild(document.createElement('div'));
+      this._drainQueue();
+    }
+    protected _showItem(item: PassiveOverlayItem): void {
+      this.container!.append(String(item.message)); // throws without its container
+    }
+    push(item: PassiveOverlayItem): void {
+      this.enqueue(item);
+    }
+  }
+  customElements.define('test-old-style-region', OldStyleRegion);
+
+  it('shows what was queued before connect only once its own connectedCallback has built its container', () => {
+    const el = document.createElement('test-old-style-region') as OldStyleRegion;
+    el.push({ message: 'Queued' });
+    expect(() => document.body.appendChild(el)).not.toThrow();
+    expect(el.container!.textContent).toBe('Queued');
+  });
+});

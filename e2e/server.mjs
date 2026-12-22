@@ -1,4 +1,4 @@
-// Serves the built `dist/` and the e2e page for the Playwright smoke suite — no dependency needed.
+// Serves the built `dist/` and the e2e page for the Playwright suite — no dependency needed.
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';

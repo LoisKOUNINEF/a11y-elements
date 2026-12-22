@@ -22,7 +22,6 @@ export class SelectElement extends A11yWrapperElement implements ValueElement<st
     return ['label'];
   }
 
-
   declare onChange?: (value: string) => void;
 
   getValue(): string {

@@ -3,6 +3,7 @@ import './define.js';
 import { resetStrings, setStrings } from '../../core/strings.js';
 import { showNotificationBanner } from './define.js';
 import { raw } from '../../core/template.js';
+import type { NotificationBannerElement } from './notification-banner.element.js';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -13,7 +14,7 @@ describe('a11y-notification-banner element', () => {
   it('sanitizes a raw() message as nodes', () => {
     const el = document.createElement('a11y-notification-banner') as any;
     document.body.appendChild(el);
-    el.show(raw('<a href="javascript:x" onclick="x">link</a><script>x()</script>'));
+    el.notify(raw('<a href="javascript:x" onclick="x">link</a><script>x()</script>'));
 
     expect(el.querySelector('.a11y-notification-banner__message').innerHTML).toBe('<a>link</a>');
   });
@@ -21,48 +22,57 @@ describe('a11y-notification-banner element', () => {
   it('escapes a plain-string message and inserts a Node one as is', () => {
     const el = document.createElement('a11y-notification-banner') as any;
     document.body.appendChild(el);
-    el.show('<b>text</b>');
+    el.notify('<b>text</b>');
     const strong = document.createElement('strong');
-    el.show(strong);
+    el.notify(strong);
     const [plain, node] = el.querySelectorAll('.a11y-notification-banner__message');
     expect(plain.innerHTML).toBe('&lt;b&gt;text&lt;/b&gt;');
     expect(node.firstChild).toBe(strong);
   });
 
-  it('shows a banner with role=status in the top container by default', () => {
+  it('shows a banner in the top container by default, with no live role, announced politely', () => {
+    vi.useFakeTimers();
     const el = document.createElement('a11y-notification-banner') as any;
     document.body.appendChild(el);
-    el.show('Heads up');
+    el.notify('Heads up');
 
     const banner = el.querySelector('.a11y-notification-banner')!;
-    expect(banner.getAttribute('role')).toBe('status');
+    expect(banner.hasAttribute('role')).toBe(false);
+    expect(el.hasAttribute('aria-live')).toBe(false);
+    vi.advanceTimersByTime(100);
+    expect(document.querySelector('.a11y-live-announcer[role="status"]')!.textContent).toBe('Heads up');
+    vi.useRealTimers();
     expect(el.querySelector('.a11y-notification-banner-region__top')!.contains(banner)).toBe(true);
   });
 
-  it('error type gets role=alert/aria-live=assertive', () => {
+  it('an error is announced assertively, once', () => {
+    vi.useFakeTimers();
     const el = document.createElement('a11y-notification-banner') as any;
     document.body.appendChild(el);
-    el.show('Critical error', { type: 'error' });
-    const banner = el.querySelector('.a11y-notification-banner')!;
-    expect(banner.getAttribute('role')).toBe('alert');
-    expect(banner.getAttribute('aria-live')).toBe('assertive');
+    el.notify('Critical error', { type: 'error' });
+    vi.advanceTimersByTime(100);
+    expect(document.querySelector('.a11y-live-announcer[role="alert"]')!.textContent).toBe('Critical error');
+    expect(document.querySelector('.a11y-live-announcer[role="status"]')?.textContent ?? '').toBe('');
+    vi.useRealTimers();
   });
 
-  it('warning type gets its own class and stays role=status/aria-live=polite', () => {
+  it('a warning gets its own class and is announced politely', () => {
+    vi.useFakeTimers();
     const el = document.createElement('a11y-notification-banner') as any;
     document.body.appendChild(el);
-    el.show('Storage almost full', { type: 'warning' });
+    el.notify('Storage almost full', { type: 'warning' });
     const banner = el.querySelector('.a11y-notification-banner')!;
     expect(banner.classList.contains('a11y-notification-banner--warning')).toBe(true);
-    expect(banner.getAttribute('role')).toBe('status');
-    expect(banner.getAttribute('aria-live')).toBe('polite');
+    vi.advanceTimersByTime(100);
+    expect(document.querySelector('.a11y-live-announcer[role="status"]')!.textContent).toBe('Storage almost full');
+    vi.useRealTimers();
   });
 
   it('never auto-dismisses, even after a very long time', () => {
     vi.useFakeTimers();
     const el = document.createElement('a11y-notification-banner') as any;
     document.body.appendChild(el);
-    el.show('Persistent');
+    el.notify('Persistent');
     vi.advanceTimersByTime(60 * 60 * 1000);
     expect(el.querySelector('.a11y-notification-banner')).not.toBeNull();
   });
@@ -71,7 +81,7 @@ describe('a11y-notification-banner element', () => {
     const el = document.createElement('a11y-notification-banner') as any;
     document.body.appendChild(el);
     const onClose = vi.fn();
-    el.show('Dismiss me', { onClose });
+    el.notify('Dismiss me', { onClose });
 
     (el.querySelector('.a11y-notification-banner__close') as HTMLButtonElement).click();
     expect(onClose).toHaveBeenCalledTimes(1);
@@ -83,7 +93,7 @@ describe('a11y-notification-banner element', () => {
     document.body.appendChild(el);
     const onAction = vi.fn();
     const onClose = vi.fn();
-    el.show('Take action', { actionText: 'Retry', onAction, onClose });
+    el.notify('Take action', { actionText: 'Retry', onAction, onClose });
 
     (el.querySelector('.a11y-notification-banner__action') as HTMLButtonElement).click();
     expect(onAction).toHaveBeenCalledTimes(1);
@@ -94,14 +104,14 @@ describe('a11y-notification-banner element', () => {
   it('stacks up to 3 banners by default, queueing the rest', () => {
     const el = document.createElement('a11y-notification-banner') as any;
     document.body.appendChild(el);
-    ['1', '2', '3', '4'].forEach((m) => el.show(m));
+    ['1', '2', '3', '4'].forEach((m) => el.notify(m));
     expect(el.querySelectorAll('.a11y-notification-banner')).toHaveLength(3);
   });
 
   it('show({ maxStack }) sets the limit on the region', () => {
     const el = document.createElement('a11y-notification-banner') as any;
     document.body.appendChild(el);
-    ['1', '2', '3', '4'].forEach((m) => el.show(m, { maxStack: 4 }));
+    ['1', '2', '3', '4'].forEach((m) => el.notify(m, { maxStack: 4 }));
     expect(el.querySelectorAll('.a11y-notification-banner')).toHaveLength(4);
     expect(el.getAttribute('max-stack')).toBe('4');
   });
@@ -110,8 +120,8 @@ describe('a11y-notification-banner element', () => {
     const el = document.createElement('a11y-notification-banner') as any;
     el.setAttribute('max-stack', '1');
     document.body.appendChild(el);
-    el.show('First');
-    el.show('Second');
+    el.notify('First');
+    el.notify('Second');
     expect(el.querySelectorAll('.a11y-notification-banner')).toHaveLength(1);
 
     (el.querySelector('.a11y-notification-banner__close') as HTMLButtonElement).click();
@@ -125,8 +135,8 @@ describe('a11y-notification-banner element', () => {
     document.body.appendChild(el);
     const onCloseActive = vi.fn();
     const onCloseQueued = vi.fn();
-    el.show('Active', { onClose: onCloseActive });
-    el.show('Queued', { onClose: onCloseQueued });
+    el.notify('Active', { onClose: onCloseActive });
+    el.notify('Queued', { onClose: onCloseQueued });
 
     el.dismissAll();
 
@@ -145,14 +155,14 @@ describe('a11y-notification-banner element', () => {
     const onClose = vi.fn();
     const opts = options(el);
     const userOnClose = opts.onClose;
-    el.show('First', { ...opts, onClose: () => { onClose(); userOnClose?.(); } });
+    el.notify('First', { ...opts, onClose: () => { onClose(); userOnClose?.(); } });
 
     const button = el.querySelector(opts.actionText ? '.a11y-notification-banner__action' : '.a11y-notification-banner__close');
     button.click();
     expect(onClose).toHaveBeenCalledTimes(1);
 
-    el.show('a');
-    el.show('b');
+    el.notify('a');
+    el.notify('b');
     expect(el.querySelectorAll('.a11y-notification-banner')).toHaveLength(1); // max-stack 1 still holds
   });
 });
@@ -178,22 +188,22 @@ describe('a11y-notification-banner — translated dismiss button', () => {
 
   it('defaults to "Dismiss"', () => {
     const el = region();
-    el.show('Hi');
+    el.notify('Hi');
     expect(dismissLabels(el)).toEqual(['Dismiss']);
   });
 
   it('uses setStrings({ dismiss }) for new and already-showing items', () => {
     const el = region();
-    el.show('One');
+    el.notify('One');
     setStrings({ dismiss: 'Fermer' });
-    el.show('Two');
+    el.notify('Two');
     expect(dismissLabels(el)).toEqual(['Fermer', 'Fermer']);
   });
 
   it('lets dismiss-label win over setStrings, and follows it when it changes', () => {
     const el = region();
     el.setAttribute('dismiss-label', 'Schließen');
-    el.show('One');
+    el.notify('One');
     setStrings({ dismiss: 'Fermer' });
     expect(dismissLabels(el)).toEqual(['Schließen']);
     el.removeAttribute('dismiss-label');
@@ -212,7 +222,7 @@ describe('a11y-notification-banner — position', () => {
   it('defaults to top', () => {
     const el = document.createElement('a11y-notification-banner') as any;
     document.body.appendChild(el);
-    el.show('a');
+    el.notify('a');
     expect(positionOf(el, 'a')).toBe('top');
   });
 
@@ -220,10 +230,10 @@ describe('a11y-notification-banner — position', () => {
     const el = document.createElement('a11y-notification-banner') as any;
     document.body.appendChild(el);
     el.style.setProperty('--a11y-notification-banner-position', ' bottom ');
-    el.show('a');
-    el.show('b', { position: 'top' });
+    el.notify('a');
+    el.notify('b', { position: 'top' });
     el.style.setProperty('--a11y-notification-banner-position', "'top'");
-    el.show('c');
+    el.notify('c');
     expect(positionOf(el, 'a')).toBe('bottom');
     expect(positionOf(el, 'b')).toBe('top');
     expect(positionOf(el, 'c')).toBe('top');
@@ -233,9 +243,19 @@ describe('a11y-notification-banner — position', () => {
     const el = document.createElement('a11y-notification-banner') as any;
     document.body.appendChild(el);
     el.style.setProperty('--a11y-notification-banner-position', 'bottom-right');
-    el.show('a');
-    el.show('b', { position: 'top-left' });
+    el.notify('a');
+    el.notify('b', { position: 'top-left' });
     expect(positionOf(el, 'a')).toBe('top');
     expect(positionOf(el, 'b')).toBe('top');
+  });
+});
+
+describe('a11y-notification-banner — deprecated show()', () => {
+  it('still shows a banner, as notify() does', () => {
+    const el = document.createElement('a11y-notification-banner') as NotificationBannerElement;
+    document.body.appendChild(el);
+    el.show('Heads up', { type: 'warning' });
+    expect(el.querySelector('.a11y-notification-banner__message')!.textContent).toBe('Heads up');
+    el.remove();
   });
 });

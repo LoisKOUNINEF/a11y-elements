@@ -307,3 +307,87 @@ describe('a11y-input — reparenting', () => {
     expect(el.onInput).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('a11y-input — nested fields', () => {
+  it("a consumer's own field element, nested inside, keeps its own parts", async () => {
+    const { InputElement } = await import('./input.element.js');
+    class MyField extends InputElement {}
+    if (!customElements.get('my-field')) customElements.define('my-field', MyField);
+    document.body.innerHTML = `
+      <a11y-input>
+        <a11y-label>Outer</a11y-label>
+        <input id="outer" required>
+        <a11y-error id="outer-error"></a11y-error>
+        <my-field>
+          <a11y-label>Inner</a11y-label>
+          <input id="inner" required>
+          <a11y-error id="inner-error"></a11y-error>
+        </my-field>
+      </a11y-input>`;
+    await Promise.resolve();
+    const inner = document.getElementById('inner') as HTMLInputElement;
+    const outer = document.getElementById('outer') as HTMLInputElement;
+    inner.dispatchEvent(new Event('invalid', { cancelable: true }));
+    expect(document.getElementById('inner-error')!.textContent).not.toBe('');
+    expect(inner.getAttribute('aria-describedby')).toContain('inner-error');
+    expect(outer.getAttribute('aria-describedby') ?? '').not.toContain('inner-error');
+  });
+});
+
+describe('A11yFieldElement — a consumer subclass with the default value', () => {
+  it('reads and writes the control value as a string without overriding readValue()/writeValue()', async () => {
+    const { A11yFieldElement } = await import('../../core/a11y-field-element.js');
+    class PlainField extends A11yFieldElement {
+      protected readonly controlSelector = 'input';
+    }
+    if (!customElements.get('plain-field')) customElements.define('plain-field', PlainField);
+    document.body.innerHTML = '<plain-field><input value="hello"></plain-field>';
+    const el = document.querySelector('plain-field') as PlainField;
+    expect(el.getValue()).toBe('hello');
+    el.setValue('bye');
+    expect(document.querySelector('input')!.value).toBe('bye');
+  });
+});
+
+describe('a11y-input — a library field nested inside, not defined yet', () => {
+  it("doesn't claim the inner field's parts while its tag is still loading", async () => {
+    expect(customElements.get('a11y-textarea')).toBeUndefined(); // this file doesn't load it
+    document.body.innerHTML = `
+      <a11y-input>
+        <a11y-label>Outer</a11y-label>
+        <input id="outer" required>
+        <a11y-error id="outer-error"></a11y-error>
+        <a11y-textarea>
+          <a11y-label>Inner</a11y-label>
+          <textarea id="inner"></textarea>
+          <a11y-hint id="inner-hint">Inner hint</a11y-hint>
+        </a11y-textarea>
+      </a11y-input>`;
+    await Promise.resolve();
+    const outer = document.getElementById('outer') as HTMLInputElement;
+    expect(outer.getAttribute('aria-describedby') ?? '').not.toContain('inner-hint');
+  });
+});
+
+describe('a11y-input — a subclass from a scoped registry', () => {
+  it('links its parts though the global registry does not know its tag', async () => {
+    const { InputElement } = await import('./input.element.js');
+    class ScopedField extends InputElement {}
+    customElements.define('scoped-field', ScopedField);
+    // A scoped registry's tag is unknown to the global one.
+    const get = customElements.get.bind(customElements);
+    vi.spyOn(customElements, 'get').mockImplementation((name) => (name === 'scoped-field' ? undefined : get(name)));
+    document.body.innerHTML = `
+      <scoped-field>
+        <a11y-label>Scoped</a11y-label>
+        <input id="scoped" required>
+        <a11y-error id="scoped-error"></a11y-error>
+      </scoped-field>`;
+    await Promise.resolve();
+    const input = document.getElementById('scoped') as HTMLInputElement;
+    input.dispatchEvent(new Event('invalid', { cancelable: true }));
+    expect(input.getAttribute('aria-describedby') ?? '').toContain('scoped-error');
+    expect(document.querySelector('scoped-field label')?.getAttribute('for')).toBe('scoped');
+    vi.restoreAllMocks();
+  });
+});

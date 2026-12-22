@@ -1,18 +1,20 @@
 import { focusFromKeyboard, focusReturnTarget, retargetFocusReturn } from '../../core/focus-trap.js';
 import { A11yAnchoredOverlayElement } from './a11y-anchored-overlay-element.js';
+import { canTakeFocus, createTypeahead, isUnavailable, rovingTarget } from '../../core/roving.js';
 import { doc } from '../../core/safe-dom.js';
 
 /** Every item role a menu navigates. */
 const ITEM_SELECTOR = '[role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"]';
-/** How long typeahead keeps the letters typed so far, after the last one. */
-const TYPEAHEAD_RESET_MS = 500;
 
 /**
  * Base for menu-shaped anchored overlays (dropdown, context menu): roving
  * tabindex over its items (`role="menuitem"`, `"menuitemcheckbox"` or
  * `"menuitemradio"`) instead of a focus trap, with Arrow/Home/End navigation,
  * typeahead (letters move to the next item whose name starts with them), and
- * Enter/Space activating the focused item.
+ * Enter/Space activating the focused item. An item with `aria-disabled="true"`
+ * is reached by all of these, so it can be found, but never activated, and
+ * the menu doesn't open on it; a natively disabled one is skipped (see
+ * `core/roving.ts`).
  *
  * Checkable items keep their `aria-checked` up to date: a click toggles a
  * checkbox item and checks a radio item, unchecking the other radio items of
@@ -42,17 +44,27 @@ const TYPEAHEAD_RESET_MS = 500;
  * click on another control).
  */
 export abstract class A11yMenuOverlayElement extends A11yAnchoredOverlayElement {
+  /**
+   * The kind of popup this is, for `aria-haspopup` on a button that opens it
+   * (as `<a11y-floating controls>` does): `dialog`, `menu`, or `null` for none.
+   * An override may read only plain DOM (attributes): it's also read before the element is upgraded.
+   */
+  get popupRole(): 'dialog' | 'menu' | null {
+    return 'menu';
+  }
+
   private _boundMenuKeyDown: ((e: KeyboardEvent) => void) | null = null;
   private _boundFocusOut: ((e: FocusEvent) => void) | null = null;
   private _boundClick: ((e: MouseEvent) => void) | null = null;
   /**
-   * Capture phase on the menu: stops a click on an `aria-disabled` item before any listener of the
-   * item (or its content) runs, and its default (a link's navigation). The keyboard already skips it.
+   * Capture phase on the menu: stops a click on an unavailable item (`isUnavailable()`, the same
+   * test as for Enter and Space) before any listener of the item (or its content) runs, and its
+   * default (a link's navigation).
    */
   private readonly _onCaptureClick = (e: MouseEvent): void => {
     const item = this._itemOf(e.target);
     if (!item) return;
-    if (item.getAttribute('aria-disabled') === 'true') {
+    if (isUnavailable(item)) {
       e.preventDefault();
       e.stopImmediatePropagation();
       return;
@@ -67,8 +79,7 @@ export abstract class A11yMenuOverlayElement extends A11yAnchoredOverlayElement 
   private _activatingWithSpace = false;
   /** Which item `_show()` focuses: `openWithFocusOn()` can ask for the last. */
   private _focusOnShow: 'first' | 'last' = 'first';
-  private _typeahead = '';
-  private _typeaheadTimer: ReturnType<typeof setTimeout> | undefined;
+  private readonly _typeahead = createTypeahead();
 
   protected override createWrapper(): HTMLElement {
     const el = super.createWrapper();
@@ -106,7 +117,7 @@ export abstract class A11yMenuOverlayElement extends A11yAnchoredOverlayElement 
   protected override _hide(opts?: { immediate?: boolean }): void {
     const focusWasInside = !!this._wrapper?.contains(doc.activeElement);
     this._unbindMenuKeyboardHandling(); // before moving focus, so our own focusout handler doesn't fire
-    this._resetTypeahead();
+    this._typeahead.reset();
     const returnTo = this._returnFocusTo;
     this._returnFocusTo = null;
     if (focusWasInside && returnTo?.isConnected && !this._detaching) returnTo.focus();
@@ -136,8 +147,8 @@ export abstract class A11yMenuOverlayElement extends A11yAnchoredOverlayElement 
    * its group. Returns a function that puts every state back as it was.
    */
   private _check(item: HTMLElement): () => void {
+    if (!this._isCheckable(item)) return () => {};
     const role = item.getAttribute('role');
-    if (role !== 'menuitemcheckbox' && role !== 'menuitemradio') return () => {};
     const changed = role === 'menuitemcheckbox' ? [item] : [item, ...this._radioGroupOf(item).filter((r) => r !== item)];
     const before = changed.map((el) => el.getAttribute('aria-checked'));
     if (role === 'menuitemcheckbox') item.setAttribute('aria-checked', String(item.getAttribute('aria-checked') !== 'true'));
@@ -155,17 +166,24 @@ export abstract class A11yMenuOverlayElement extends A11yAnchoredOverlayElement 
     return this._items().filter((el) => el.getAttribute('role') === 'menuitemradio' && groupOf(el) === group);
   }
 
-  /** `aria-disabled="true"`, or natively `disabled` (which can't take focus at all). */
-  private _isEnabled(el: HTMLElement): boolean {
-    return el.getAttribute('aria-disabled') !== 'true' && !el.matches(':disabled');
+  /** The items arrow keys reach: all but natively disabled ones; `aria-disabled` ones stay, so they can be found. */
+  private _focusableItems(): HTMLElement[] {
+    return this._items().filter(canTakeFocus);
   }
 
-  private _enabledItems(): HTMLElement[] {
-    return this._items().filter((el) => this._isEnabled(el));
+  /**
+   * The item the menu opens on, from its `edge`: the first (or last) available
+   * one, so an `aria-disabled` item at the edge is passed over; if every item
+   * is `aria-disabled`, the edge item itself, so focus still lands in the menu.
+   */
+  private _openingItem(edge: 'first' | 'last'): HTMLElement | undefined {
+    const items = this._focusableItems();
+    const ordered = edge === 'first' ? items : [...items].reverse();
+    return ordered.find((el) => !isUnavailable(el)) ?? ordered[0];
   }
 
   private _initRovingTabindex(): void {
-    const first = this._enabledItems()[0];
+    const first = this._openingItem('first');
     this._items().forEach((el) => {
       el.setAttribute('tabindex', el === first ? '0' : '-1');
       // Required on these roles: without it, some screen readers announce no state at all.
@@ -173,26 +191,8 @@ export abstract class A11yMenuOverlayElement extends A11yAnchoredOverlayElement 
     });
   }
 
-  /**
-   * The next enabled item after (`step` 1) or before (`step` -1) the focused
-   * one, wrapping — counted among all items, so it works from a disabled item
-   * the pointer focused too. With focus on no item: the first / the last.
-   */
-  private _adjacentEnabledItem(step: 1 | -1): HTMLElement | undefined {
-    const all = this._items();
-    const enabled = this._enabledItems();
-    const from = all.indexOf(doc.activeElement as HTMLElement);
-    if (from === -1) return step === 1 ? enabled[0] : enabled[enabled.length - 1];
-    for (let i = 1; i <= all.length; i++) {
-      const candidate = all[(from + step * i + all.length * i) % all.length]!;
-      if (enabled.includes(candidate)) return candidate;
-    }
-    return undefined;
-  }
-
   private _focusEdgeItem(edge: 'first' | 'last'): void {
-    const enabled = this._enabledItems();
-    const target = edge === 'first' ? enabled[0] : enabled[enabled.length - 1];
+    const target = this._openingItem(edge);
     if (target) {
       if (edge === 'first') target.focus();
       else this._focusItem(target);
@@ -207,43 +207,9 @@ export abstract class A11yMenuOverlayElement extends A11yAnchoredOverlayElement 
     }
   }
 
-  private _focusItemAt(items: HTMLElement[], index: number): void {
-    this._focusItem(items[index]);
-  }
-
   /** The accessible name typeahead matches against: `aria-label`, else the text. */
   private _itemName(item: HTMLElement): string {
     return (item.getAttribute('aria-label') ?? item.textContent ?? '').trim().toLowerCase();
-  }
-
-  private _resetTypeahead(): void {
-    clearTimeout(this._typeaheadTimer);
-    this._typeaheadTimer = undefined;
-    this._typeahead = '';
-  }
-
-  /**
-   * Adds `char` to the letters typed so far and focuses the matching item. One
-   * letter (or the same one repeated) moves on to the next item starting with
-   * it, so repeating it cycles; several letters keep the focused item while it
-   * still matches.
-   */
-  private _typeAhead(char: string): void {
-    clearTimeout(this._typeaheadTimer);
-    this._typeaheadTimer = setTimeout(() => this._resetTypeahead(), TYPEAHEAD_RESET_MS);
-    this._typeahead += char.toLowerCase();
-    const repeated = [...this._typeahead].every((c) => c === this._typeahead[0]);
-    const prefix = repeated ? this._typeahead[0]! : this._typeahead;
-    const items = this._enabledItems();
-    const current = items.indexOf(doc.activeElement as HTMLElement);
-    const start = repeated ? current + 1 : Math.max(current, 0);
-    for (let i = 0; i < items.length; i++) {
-      const item = items[(start + i) % items.length]!;
-      if (this._itemName(item).startsWith(prefix)) {
-        this._focusItem(item);
-        return;
-      }
-    }
   }
 
   private _focusItem(target: HTMLElement | undefined): void {
@@ -259,34 +225,27 @@ export abstract class A11yMenuOverlayElement extends A11yAnchoredOverlayElement 
     const wrapper = this._wrapper;
 
     this._boundMenuKeyDown = (e: KeyboardEvent): void => {
-      const items = this._enabledItems();
+      const items = this._focusableItems();
       if (items.length === 0) return;
-      const currentIndex = items.indexOf(doc.activeElement as HTMLElement);
+      const active = doc.activeElement as HTMLElement;
+      const current = items.indexOf(active);
 
       switch (e.key) {
         case 'ArrowDown':
-          e.preventDefault();
-          this._focusItem(this._adjacentEnabledItem(1));
-          break;
         case 'ArrowUp':
-          e.preventDefault();
-          this._focusItem(this._adjacentEnabledItem(-1));
-          break;
         case 'Home':
-          e.preventDefault();
-          this._focusItemAt(items, 0);
-          break;
         case 'End':
           e.preventDefault();
-          this._focusItemAt(items, items.length - 1);
+          this._focusItem(rovingTarget(items, active, e.key, { orientation: 'vertical' }));
           break;
         case 'Enter':
         case ' ':
-          if (currentIndex >= 0) {
+          if (current >= 0) {
             e.preventDefault();
+            if (isUnavailable(items[current]!)) break; // found, but not activated
             this._activatingWithSpace = e.key === ' ';
             try {
-              items[currentIndex]!.click();
+              items[current]!.click();
             } finally {
               this._activatingWithSpace = false;
             }
@@ -296,7 +255,7 @@ export abstract class A11yMenuOverlayElement extends A11yAnchoredOverlayElement 
           // A printable character, not a shortcut: typeahead.
           if (/^\S$/u.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {
             e.preventDefault();
-            this._typeAhead(e.key);
+            this._focusItem(this._typeahead.match(e.key, items, current, (item) => this._itemName(item)));
           }
       }
     };

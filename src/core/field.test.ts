@@ -149,6 +149,24 @@ describe('bindField — error timing', () => {
     bindings.forEach((x) => x.destroy());
   });
 
+  it('still focuses the first invalid control when a field named "elements" shadows form.elements', () => {
+    const root = document.createElement('form');
+    root.innerHTML = '<input name="elements" value="x"><input id="a" required><p class="error"></p>';
+    document.body.appendChild(root);
+    // What browsers do (jsdom doesn't): the named control shadows the built-in.
+    Object.defineProperty(root, 'elements', { value: root.querySelector('[name="elements"]'), configurable: true });
+    const a = root.querySelector<HTMLInputElement>('#a')!;
+    const binding = bindField({ control: a, error: root.querySelector<HTMLElement>('.error') });
+    const errors: unknown[] = [];
+    const onError = (e: ErrorEvent) => errors.push(e.error);
+    window.addEventListener('error', onError);
+    expect(() => root.checkValidity()).not.toThrow();
+    window.removeEventListener('error', onError);
+    expect(errors).toEqual([]);
+    expect(document.activeElement).toBe(a);
+    binding.destroy();
+  });
+
   it('leaves the native bubble alone without an error part', () => {
     const { control } = setup('<input required>');
     const invalid = vi.fn((e: Event) => e.defaultPrevented);

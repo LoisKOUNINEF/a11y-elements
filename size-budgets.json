@@ -1,7 +1,7 @@
 {
   "components/anchor": {
-    "min": 9400,
-    "brotli": 3200
+    "min": 10900,
+    "brotli": 3800
   },
   "components/avatar": {
     "min": 7600,
@@ -11,62 +11,62 @@
     ]
   },
   "components/button": {
-    "min": 9900,
-    "brotli": 3300,
+    "min": 10200,
+    "brotli": 3500,
     "forbid": [
       "core/sanitize.js"
     ]
   },
   "components/card-link": {
-    "min": 6100,
+    "min": 6300,
     "brotli": 2100,
     "forbid": [
       "core/strings.js"
     ]
   },
   "components/checkbox": {
-    "min": 5000,
-    "brotli": 1600,
+    "min": 5200,
+    "brotli": 1700,
     "forbid": [
       "core/strings.js"
     ]
   },
   "components/checkbox-group": {
-    "min": 9200,
-    "brotli": 2800
+    "min": 9500,
+    "brotli": 3000
   },
   "components/file-input": {
-    "min": 22500,
-    "brotli": 7000
+    "min": 23000,
+    "brotli": 7200
   },
   "components/focusable": {
-    "min": 5000,
-    "brotli": 1600,
+    "min": 5300,
+    "brotli": 1700,
     "forbid": [
       "core/strings.js"
     ]
   },
   "components/input": {
-    "min": 13900,
-    "brotli": 4600
+    "min": 14400,
+    "brotli": 4800
   },
   "components/label": {
-    "min": 4400,
-    "brotli": 1400,
+    "min": 4700,
+    "brotli": 1500,
     "forbid": [
       "core/strings.js"
     ]
   },
   "components/live-region": {
     "min": 5100,
-    "brotli": 1600,
+    "brotli": 1700,
     "forbid": [
       "core/strings.js"
     ]
   },
   "components/picture": {
-    "min": 7800,
-    "brotli": 2400,
+    "min": 8000,
+    "brotli": 2500,
     "forbid": [
       "core/strings.js"
     ]
@@ -79,19 +79,19 @@
     ]
   },
   "components/radio-group": {
-    "min": 5600,
-    "brotli": 1800,
+    "min": 5900,
+    "brotli": 1900,
     "forbid": [
       "core/strings.js"
     ]
   },
   "components/reorder": {
-    "min": 18300,
-    "brotli": 5600
+    "min": 18400,
+    "brotli": 5700
   },
   "components/select": {
-    "min": 4800,
-    "brotli": 1600,
+    "min": 5000,
+    "brotli": 1700,
     "forbid": [
       "core/strings.js"
     ]
@@ -112,33 +112,33 @@
     ]
   },
   "components/switch": {
-    "min": 4900,
-    "brotli": 1600,
+    "min": 5200,
+    "brotli": 1700,
     "forbid": [
       "core/strings.js"
     ]
   },
   "components/tabs": {
-    "min": 7600,
-    "brotli": 2500,
+    "min": 8100,
+    "brotli": 2700,
     "forbid": [
       "core/strings.js"
     ]
   },
   "components/textarea": {
-    "min": 13700,
-    "brotli": 4500
+    "min": 14200,
+    "brotli": 4700
   },
   "components/toolbar": {
-    "min": 6100,
-    "brotli": 2000,
+    "min": 6500,
+    "brotli": 2200,
     "forbid": [
       "core/strings.js"
     ]
   },
   "components/tree": {
-    "min": 19400,
-    "brotli": 5800
+    "min": 20000,
+    "brotli": 6100
   },
   "components/visually-hidden": {
     "min": 4200,
@@ -148,60 +148,60 @@
     ]
   },
   "overlays/blocking-loader": {
-    "min": 15800,
+    "min": 15900,
     "brotli": 4900,
     "forbid": [
       "core/sanitize.js"
     ]
   },
   "overlays/context-menu": {
-    "min": 23600,
-    "brotli": 6800,
-    "forbid": [
-      "core/strings.js"
-    ]
-  },
-  "overlays/drawer": {
-    "min": 21600,
-    "brotli": 6300
-  },
-  "overlays/dropdown": {
-    "min": 24300,
+    "min": 23700,
     "brotli": 7000,
     "forbid": [
       "core/strings.js"
     ]
   },
+  "overlays/drawer": {
+    "min": 22400,
+    "brotli": 6500
+  },
+  "overlays/dropdown": {
+    "min": 24400,
+    "brotli": 7200,
+    "forbid": [
+      "core/strings.js"
+    ]
+  },
   "overlays/emergency-dialog": {
-    "min": 21200,
-    "brotli": 6200
+    "min": 22000,
+    "brotli": 6400
   },
   "overlays/floating": {
-    "min": 24500,
-    "brotli": 6800
+    "min": 26100,
+    "brotli": 7200
   },
   "overlays/modal": {
-    "min": 21600,
-    "brotli": 6300
+    "min": 22500,
+    "brotli": 6500
   },
   "overlays/notification-banner": {
-    "min": 16000,
-    "brotli": 5200
+    "min": 17400,
+    "brotli": 5700
   },
   "overlays/popover": {
-    "min": 23200,
-    "brotli": 6700,
+    "min": 23400,
+    "brotli": 6900,
     "forbid": [
       "core/strings.js"
     ]
   },
   "overlays/snackbar": {
-    "min": 15900,
-    "brotli": 5300
+    "min": 17200,
+    "brotli": 5700
   },
   "overlays/tooltip": {
-    "min": 20500,
-    "brotli": 6000,
+    "min": 20600,
+    "brotli": 6100,
     "forbid": [
       "core/focus-trap.js",
       "core/strings.js"

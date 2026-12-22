@@ -133,9 +133,9 @@ describe('a11y-button — disabled-reason', () => {
 });
 
 describe('a11y-button — busy', () => {
-  it('sets aria-busy, is unavailable, adds nothing to the button and announces once', () => {
+  it('is unavailable, leaves aria-busy alone, adds nothing to the button and announces once', () => {
     const { host, button } = mount('<button type="button">Pay</button>', 'busy');
-    expect(button.getAttribute('aria-busy')).toBe('true');
+    expect(button.getAttribute('aria-busy')).toBeNull(); // meant for regions; on a button, screen readers ignore it or call it not ready
     expect(button.getAttribute('aria-disabled')).toBe('true');
     expect(button.innerHTML).toBe('Pay');
     expect(announce).toHaveBeenCalledOnce();
@@ -151,7 +151,7 @@ describe('a11y-button — busy', () => {
     expect(announce).toHaveBeenCalledOnce();
   });
 
-  it('announces busy-label, then setStrings({ working }), each time busy starts again', () => {
+  it('announces busy-label, then setStrings({ buttonBusy }), each time busy starts again', () => {
     const { host, button } = mount('<button type="button">Pay</button>');
     host.busy = true;
     host.busy = false;
@@ -162,7 +162,7 @@ describe('a11y-button — busy', () => {
     host.busy = true;
     host.removeAttribute('busy');
     host.removeAttribute('busy-label');
-    setStrings({ working: 'En cours…' });
+    setStrings({ buttonBusy: 'En cours…' });
     host.busy = true;
     expect(vi.mocked(announce).mock.calls).toEqual([['Working…'], ['Redirecting to checkout…'], ['En cours…']]);
   });
@@ -187,6 +187,14 @@ describe('a11y-button — no name', () => {
   it('does not warn when the button has text, aria-label, aria-labelledby or title', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     for (const button of ['<button>Copy</button>', '<button aria-label="Copy"></button>', '<button aria-labelledby="x"></button>', '<button title="Copy"></button>']) {
+      mount(button);
+    }
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('does not warn for an icon button named by its image', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    for (const button of ['<button><img src="copy.svg" alt="Copy"></button>', '<button><svg role="img" aria-label="Copy"></svg></button>']) {
       mount(button);
     }
     expect(warn).not.toHaveBeenCalled();

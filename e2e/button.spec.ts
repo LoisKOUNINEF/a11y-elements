@@ -67,13 +67,14 @@ test.describe('a11y-button', () => {
     await expect(page.locator('#target')).toBeFocused();
   });
 
-  test('busy: unavailable, aria-busy, a spinner after the text, one announcement', async ({ page }) => {
+  test('busy: unavailable (aria-disabled, no aria-busy), a spinner after the text, one announcement', async ({ page }) => {
     await setUp(page, FORM(''));
     await page.evaluate(() => {
       document.querySelector('a11y-button')!.setAttribute('busy', '');
     });
     const button = page.getByRole('button', { name: 'Send' }); // the spinner adds nothing to the name
-    await expect(button).toHaveAttribute('aria-busy', 'true');
+    await expect(button).toHaveAttribute('aria-disabled', 'true');
+    await expect(button).not.toHaveAttribute('aria-busy');
     await expect(page.locator('.a11y-live-announcer[aria-live="polite"]')).toHaveText('Working…');
 
     const spinner = await page.evaluate(() => {

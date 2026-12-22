@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { syncAttr, syncClass, syncIdRef, syncText } from './dom-sync.js';
+import { syncState } from './custom-state.js';
 
 const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
@@ -87,5 +88,29 @@ describe('dom-sync guarded writes', () => {
     syncIdRef(el, 'aria-describedby', 'mine', false);
     syncIdRef(el, 'aria-describedby', 'a', false);
     expect(el.hasAttribute('aria-describedby')).toBe(false);
+  });
+});
+
+describe('syncState', () => {
+  it('adds and removes a custom state, and does nothing without custom states', () => {
+    const states = new Set<string>();
+    const internals = { states } as unknown as ElementInternals;
+    syncState(internals, 'dragover', true);
+    expect(states.has('dragover')).toBe(true);
+    syncState(internals, 'dragover', false);
+    expect(states.has('dragover')).toBe(false);
+    expect(() => syncState({} as ElementInternals, 'dragover', true)).not.toThrow();
+  });
+
+  it('swallows the error older Chromium throws for names without `--`', () => {
+    const internals = {
+      states: {
+        add: () => {
+          throw new DOMException('bad name', 'SyntaxError');
+        },
+        delete: () => false,
+      },
+    } as unknown as ElementInternals;
+    expect(() => syncState(internals, 'touched', true)).not.toThrow();
   });
 });

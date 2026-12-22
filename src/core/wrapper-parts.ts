@@ -8,7 +8,7 @@ import { syncAttr, syncClass, syncText } from './dom-sync.js';
 import { doc } from './safe-dom.js';
 
 /** Marks markup this library generated, so the consumer's own parts of the same class are left alone. */
-const GENERATED = 'data-a11y-generated';
+export const GENERATED_ATTR = 'data-a11y-generated';
 
 /**
  * The `<label>` around `control`, given the `block` class. The consumer's own `<label>` inside the
@@ -34,7 +34,7 @@ export function ensureControlLabel(host: HTMLElement, control: HTMLElement, bloc
  * wrote is never touched.
  */
 export function syncLabelText(label: HTMLLabelElement, block: string, text: string | null | undefined, where: 'before' | 'after'): void {
-  let span = label.querySelector<HTMLElement>(`.${block}__label[${GENERATED}]`);
+  let span = label.querySelector<HTMLElement>(`.${block}__label[${GENERATED_ATTR}]`);
   if (!text) {
     span?.remove();
     return;
@@ -42,16 +42,20 @@ export function syncLabelText(label: HTMLLabelElement, block: string, text: stri
   if (!span) {
     span = doc.createElement('span');
     span.className = `${block}__label`;
-    span.setAttribute(GENERATED, '');
+    span.setAttribute(GENERATED_ATTR, '');
     if (where === 'before') label.prepend(span);
     else label.appendChild(span);
   }
   syncText(span, text);
 }
 
-/** The group's `<fieldset class="{block}">`, holding every child of the host, including ones added later. */
+/**
+ * The group's `<fieldset class="{block}">`, holding every child of the host, including ones added later.
+ * Parts are looked up among direct children only (`:scope >`), here and in `syncLegend()`: a group
+ * nested inside has its own.
+ */
 export function ensureFieldset(host: HTMLElement, block: string): HTMLFieldSetElement {
-  const existing = host.querySelector<HTMLFieldSetElement>(`fieldset.${block}`);
+  const existing = host.querySelector<HTMLFieldSetElement>(`:scope > fieldset.${block}`);
   if (existing) {
     // Options appended to the host after the first sync (e.g. loaded later) belong in it too.
     for (const node of Array.from(host.childNodes)) if (node !== existing) existing.appendChild(node);
@@ -66,7 +70,7 @@ export function ensureFieldset(host: HTMLElement, block: string): HTMLFieldSetEl
 
 /** Names the fieldset: a `<legend>` when there's legend text, else `aria-label` (a legend names it natively). */
 export function syncLegend(fieldset: HTMLFieldSetElement, block: string, legendText: string | null | undefined, ariaLabel: string | null): void {
-  let legend = fieldset.querySelector<HTMLLegendElement>(`.${block}__legend`);
+  let legend = fieldset.querySelector<HTMLLegendElement>(`:scope > .${block}__legend`);
   if (legendText) {
     if (!legend) {
       legend = doc.createElement('legend');

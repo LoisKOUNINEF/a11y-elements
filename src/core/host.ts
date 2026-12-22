@@ -36,7 +36,7 @@ export type { Raw } from './template.js';
  * }
  * ```
  */
-// eslint-disable-next-line @typescript-eslint/no-empty-interface, @typescript-eslint/no-empty-object-type
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type
 export interface HostMarkup {}
 
 /** The markup types hosts added to `HostMarkup` (`never` when none did). */

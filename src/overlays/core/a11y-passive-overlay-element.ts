@@ -1,5 +1,6 @@
 import { A11yBaseElement } from '../../core/a11y-base-element.js';
 import { forgetPortalOrigin, recordPortalOrigin, syncLiveOwnership } from '../../core/overlay-registry.js';
+import { PASSIVE_REGION_CLASS } from '../../core/overlay-state.js';
 import type { Content } from '../../core/dom.js';
 import { doc } from '../../core/safe-dom.js';
 
@@ -39,31 +40,53 @@ export abstract class A11yPassiveOverlayElement<TItem extends PassiveOverlayItem
     return ['max-stack'];
   }
 
+  /**
+   * Whether the region is a polite live region, read as items are added. The notice regions turn
+   * it off: they announce each message through `announce()` instead (a live item inside a live
+   * region is read twice by VoiceOver, its buttons included).
+   */
+  protected readonly liveRegion: boolean = true;
+
   protected _queue: TItem[] = [];
   protected _activeCount = 0;
   /** Cancel functions of every running `_autoDismiss()` countdown. */
   private _autoDismissCancels = new Set<() => void>();
 
   override connectedCallback(): void {
+    if (this._isMovingSelf) return; // reparented by our own _moveSelfTo(): not a real connect
     super.connectedCallback();
     const origin = this.parentNode;
     if (origin !== doc.body) {
-      doc.body.appendChild(this);
-      // Recorded only now: that move ran a nested disconnect, which forgets the origin.
+      this._moveSelfTo(doc.body);
       if (origin instanceof Element) recordPortalOrigin(this, origin);
     }
-    this.setAttribute('aria-live', 'polite');
-    this.setAttribute('aria-atomic', 'false');
-    this.setAttribute('aria-relevant', 'additions removals');
-    this.classList.add('a11y-passive-overlay-region');
+    if (this.liveRegion) {
+      this.setAttribute('aria-live', 'polite');
+      this.setAttribute('aria-atomic', 'false');
+      this.setAttribute('aria-relevant', 'additions removals');
+    }
+    this.classList.add(PASSIVE_REGION_CLASS);
     // Created while a modal is open: its dialog owns this region too (aria-owns).
     syncLiveOwnership();
+    // A subclass with the hook has its containers now. One without it (written for 1.6) builds them
+    // after `super.connectedCallback()` and drains the queue itself.
+    if (this.onRegionConnect) {
+      this.onRegionConnect();
+      this._drainQueue();
+    }
   }
 
+  /**
+   * Runs on each connect, once the region is in `<body>`: build containers here, and queued items
+   * show right after. Without it, a subclass calls `_drainQueue()` itself once its containers exist.
+   */
+  protected onRegionConnect?(): void;
+
   override disconnectedCallback(): void {
+    if (this._isMovingSelf) return; // reparented by our own _moveSelfTo(): not a real disconnect
     forgetPortalOrigin(this);
     super.disconnectedCallback();
-    // A move (including our own portal to <body> above) disconnects and
+    // A move by the page (a framework reordering nodes) disconnects and
     // reconnects synchronously; only tear down if we're still out afterwards.
     queueMicrotask(() => {
       if (this.isConnected) return;
@@ -116,7 +139,7 @@ export abstract class A11yPassiveOverlayElement<TItem extends PassiveOverlayItem
     this._drainQueue();
   }
 
-  /** Shows queued items up to `maxStack` — only while connected (subclasses call this once their containers exist). */
+  /** Shows queued items up to `maxStack`, only while connected (on connect, after `onRegionConnect()` when defined). */
   protected _drainQueue(): void {
     if (!this.isConnected) return;
     while (this._queue.length > 0 && this._activeCount < this.maxStack) {

@@ -19,19 +19,19 @@ export interface NotificationBannerOptions {
   maxStack?: number;
 }
 
-type NotificationBannerItem = NoticeItem;
+interface NotificationBannerItem extends NoticeItem {
+  position?: NotificationBannerPosition;
+}
 
 /**
  * A persistent banner region (unlike `<a11y-snackbar>`, items never
  * auto-dismiss — they stay until the user dismisses them or `dismissAll()`
  * is called). Place one `<a11y-notification-banner>` in your page, then
- * call `.show(message, options)` on it — or use the `showNotificationBanner()`
+ * call `.notify(message, options)` on it — or use the `showNotificationBanner()`
  * convenience export, which finds-or-creates one automatically.
  *
- * `dismissAll()` is the framework-agnostic replacement for the old
- * `Lifecycle.onViewUnmount` auto-wiring (which assumed a specific SPA-router
- * service) — if you want banners cleared on navigation, call it yourself
- * from your own router's navigation hook. Unlike `<a11y-snackbar>` (whose
+ * Banners aren't cleared on navigation by themselves: to clear them, call
+ * `dismissAll()` from your own router's navigation hook. Unlike `<a11y-snackbar>` (whose
  * toasts finish their own timers regardless of navigation while the region
  * stays in the page), this asymmetry is intentional, not an oversight — a
  * banner is scoped to the page that raised it, a toast isn't.
@@ -50,8 +50,7 @@ export class NotificationBannerElement extends A11yNoticeRegionElement<Notificat
   private _topContainer!: HTMLElement;
   private _bottomContainer!: HTMLElement;
 
-  override connectedCallback(): void {
-    super.connectedCallback();
+  protected override onRegionConnect(): void {
     this.classList.add('a11y-notification-banner-region');
     if (!this._topContainer) {
       this._topContainer = doc.createElement('div');
@@ -60,23 +59,20 @@ export class NotificationBannerElement extends A11yNoticeRegionElement<Notificat
       this._bottomContainer.className = 'a11y-notification-banner-region__bottom';
       this.append(this._topContainer, this._bottomContainer);
     }
-    this._drainQueue();
   }
 
+  /** Shows a banner, or queues it while `max-stack` banners are showing. */
+  notify(message: Content, options: NotificationBannerOptions = {}): void {
+    this.enqueueNotice(message, options);
+  }
+
+  /** @deprecated Renamed `notify()`, as on `<a11y-snackbar>`; removed in 2.0. */
   show(message: Content, options: NotificationBannerOptions = {}): void {
-    if (options.maxStack) this.setMaxStack(options.maxStack);
-    this.enqueue({
-      message,
-      type: options.type,
-      position: options.position,
-      actionText: options.actionText,
-      onAction: options.onAction,
-      onClose: options.onClose,
-    });
+    this.notify(message, options);
   }
 
   protected _containerFor(item: NotificationBannerItem): HTMLElement {
-    const option = item.position as NotificationBannerPosition | undefined;
+    const option = item.position;
     const position =
       (option && POSITIONS.includes(option) ? option : undefined) ??
       this._cssPosition('--a11y-notification-banner-position', POSITIONS) ??

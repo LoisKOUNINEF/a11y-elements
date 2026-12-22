@@ -4,6 +4,7 @@ import { syncAttr, syncClass, syncIdRef } from '../../core/dom-sync.js';
 import { nextId } from '../../core/ids.js';
 import { doc } from '../../core/safe-dom.js';
 import { formatString, getString, type A11yStrings } from '../../core/strings.js';
+import { hideVisually } from '../../core/visually-hidden.js';
 
 export type ReorderMove = 'up' | 'down' | 'first' | 'last';
 
@@ -32,21 +33,8 @@ const MOVE_LABELS: Record<ReorderMove, keyof A11yStrings> = {
   last: 'reorderMoveLast',
 };
 
-/** Visually hidden through the CSSOM, like announce()'s regions: no stylesheet needed, CSP-safe. */
-const HIDDEN: Record<string, string> = {
-  position: 'absolute',
-  width: '1px',
-  height: '1px',
-  margin: '-1px',
-  padding: '0',
-  border: '0',
-  overflow: 'hidden',
-  'clip-path': 'inset(50%)',
-  'white-space': 'nowrap',
-};
-
 /** `keys` with `key` moved to `index` (clamped), as a new array. */
-export function moveKey(keys: readonly string[], key: string, index: number): string[] {
+export function moveReorderKey(keys: readonly string[], key: string, index: number): string[] {
   const from = keys.indexOf(key);
   if (from === -1) return [...keys];
   const rest = keys.filter((other) => other !== key);
@@ -58,7 +46,7 @@ export function moveKey(keys: readonly string[], key: string, index: number): st
  * Where a dragged item lands: past every other item whose vertical middle the
  * pointer has crossed. `midpoints` are every item's, the dragged one included.
  */
-export function targetIndex(pointerY: number, midpoints: readonly number[], from: number): number {
+export function reorderTargetIndex(pointerY: number, midpoints: readonly number[], from: number): number {
   let index = from;
   midpoints.forEach((middle, i) => {
     if (i < from && pointerY < middle) index = Math.min(index, i);
@@ -102,9 +90,16 @@ interface Grab {
 }
 
 /** An item's own key (`data-reorder-item="key"`). */
-export function keyOf(item: Element): string {
+export function reorderKeyOf(item: Element): string {
   return item.getAttribute('data-reorder-item') ?? '';
 }
+
+/** @deprecated Renamed `reorderKeyOf`; removed in 2.0. */
+export const keyOf = reorderKeyOf;
+/** @deprecated Renamed `moveReorderKey`; removed in 2.0. */
+export const moveKey = moveReorderKey;
+/** @deprecated Renamed `reorderTargetIndex`; removed in 2.0. */
+export const targetIndex = reorderTargetIndex;
 
 /**
  * Makes a consumer-rendered list reorderable by keyboard, pointer and single
@@ -169,7 +164,7 @@ export class ReorderElement extends A11yWrapperElement {
 
   /** Every item's key, in DOM order. */
   get order(): string[] {
-    return this._items().map(keyOf);
+    return this._items().map(reorderKeyOf);
   }
 
   protected override onStringsChange(): void {
@@ -224,7 +219,7 @@ export class ReorderElement extends A11yWrapperElement {
     const last = items.length - 1;
 
     items.forEach((item, index) => {
-      const key = keyOf(item);
+      const key = reorderKeyOf(item);
       const name = this._nameOf(item);
       syncClass(item, 'a11y-reorder__item', true);
       syncClass(item, 'a11y-reorder-grabbed', key !== '' && key === this._grabKey);
@@ -254,7 +249,7 @@ export class ReorderElement extends A11yWrapperElement {
       }
     });
 
-    if (this._grab && !items.some((item) => keyOf(item) === this._grab!.key)) this._endRemovedGrab();
+    if (this._grab && !items.some((item) => reorderKeyOf(item) === this._grab!.key)) this._endRemovedGrab();
     this.wireOnce(this, () => this._wire());
     this._refocus();
   }
@@ -295,12 +290,12 @@ export class ReorderElement extends A11yWrapperElement {
   private _itemFrom(target: EventTarget | null, selector: string): { item: HTMLElement; control: HTMLElement } | null {
     const control = (target as Element | null)?.closest?.<HTMLElement>(selector);
     const item = control?.closest<HTMLElement>(ITEM);
-    if (!control || !item || item.closest('a11y-reorder') !== this || !keyOf(item)) return null;
+    if (!control || !item || item.closest('a11y-reorder') !== this || !reorderKeyOf(item)) return null;
     return { item, control };
   }
 
   private _itemByKey(key: string): HTMLElement | null {
-    return this._items().find((item) => keyOf(item) === key) ?? null;
+    return this._items().find((item) => reorderKeyOf(item) === key) ?? null;
   }
 
   private _onClick(e: MouseEvent): void {
@@ -310,7 +305,7 @@ export class ReorderElement extends A11yWrapperElement {
       return;
     }
     if (handle) {
-      this._toggle(keyOf(handle.item));
+      this._toggle(reorderKeyOf(handle.item));
       return;
     }
     const button = this._itemFrom(e.target, MOVE);
@@ -321,12 +316,12 @@ export class ReorderElement extends A11yWrapperElement {
   private _moveByButton(item: HTMLElement, button: HTMLElement): void {
     if (button.getAttribute('aria-disabled') === 'true') return;
     const move = button.getAttribute('data-reorder-move') as ReorderMove;
-    const key = keyOf(item);
+    const key = reorderKeyOf(item);
     const order = this.order;
     const from = order.indexOf(key);
     const targets: Record<ReorderMove, number> = { up: from - 1, down: from + 1, first: 0, last: order.length - 1 };
     if (targets[move] === undefined) return;
-    const next = moveKey(order, key, targets[move]);
+    const next = moveReorderKey(order, key, targets[move]);
     if (sameOrder(next, order)) return;
     if (this._grab) this._drop();
     const to = next.indexOf(key);
@@ -343,7 +338,7 @@ export class ReorderElement extends A11yWrapperElement {
   private _onKeydown(e: KeyboardEvent): void {
     const found = this._itemFrom(e.target, HANDLE);
     if (!found) return;
-    const key = keyOf(found.item);
+    const key = reorderKeyOf(found.item);
     // A <button> turns Space/Enter into a click itself; any other handle needs it done here.
     if ((e.key === ' ' || e.key === 'Enter') && !(found.control instanceof HTMLButtonElement)) {
       e.preventDefault();
@@ -374,7 +369,7 @@ export class ReorderElement extends A11yWrapperElement {
 
   private _onFocusin(e: FocusEvent): void {
     const found = this._itemFrom(e.target, HANDLE) ?? this._itemFrom(e.target, MOVE);
-    this._follow = found ? { key: keyOf(found.item), selector: this._selectorOf(found.control), el: found.control } : null;
+    this._follow = found ? { key: reorderKeyOf(found.item), selector: this._selectorOf(found.control), el: found.control } : null;
   }
 
   /**
@@ -388,12 +383,12 @@ export class ReorderElement extends A11yWrapperElement {
     const target = e.target as HTMLElement;
     const found = this._itemFrom(target, HANDLE) ?? this._itemFrom(target, MOVE);
     if (!found) return;
-    const isGrabbed = keyOf(found.item) === this._grab?.key && found.control.matches(HANDLE);
+    const isGrabbed = reorderKeyOf(found.item) === this._grab?.key && found.control.matches(HANDLE);
     if (e.relatedTarget) {
       // Followed before the drop: its event may make the consumer re-render the control that's
       // about to get focus, which then never does (no focusin), and focus must find it again.
       const next = this._itemFrom(e.relatedTarget, HANDLE) ?? this._itemFrom(e.relatedTarget, MOVE);
-      this._follow = next ? { key: keyOf(next.item), selector: this._selectorOf(next.control), el: next.control } : null;
+      this._follow = next ? { key: reorderKeyOf(next.item), selector: this._selectorOf(next.control), el: next.control } : null;
       if (isGrabbed) this._drop();
       return;
     }
@@ -444,7 +439,7 @@ export class ReorderElement extends A11yWrapperElement {
     }
     this._swallowClick = false;
     this._drag = {
-      key: keyOf(found.item),
+      key: reorderKeyOf(found.item),
       pointerId: e.pointerId,
       handle: found.control,
       startY: e.clientY,
@@ -454,7 +449,7 @@ export class ReorderElement extends A11yWrapperElement {
       to: from,
       height: rect.height,
       started: false,
-      order: items.map(keyOf),
+      order: items.map(reorderKeyOf),
       list,
       listTop: list.getBoundingClientRect().top,
       lastY: e.clientY,
@@ -486,7 +481,7 @@ export class ReorderElement extends A11yWrapperElement {
     const drag = this._drag!;
     const y = clientY - (drag.list.getBoundingClientRect().top - drag.listTop);
     const dy = y - drag.startY;
-    drag.to = targetIndex(y, drag.midpoints, drag.from);
+    drag.to = reorderTargetIndex(y, drag.midpoints, drag.from);
     drag.items.forEach((item, i) => {
       if (i === drag.from) {
         item.style.transform = `translateY(${dy}px)`;
@@ -531,7 +526,7 @@ export class ReorderElement extends A11yWrapperElement {
     setTimeout(() => (this._swallowClick = false), 0);
     const item = drag.items[drag.from]!;
     if (keep && drag.to !== drag.from) {
-      const order = moveKey(drag.order, drag.key, drag.to);
+      const order = moveReorderKey(drag.order, drag.key, drag.to);
       this.emit<ReorderDetail>('a11y-reorder-change', { item, key: drag.key, from: drag.from, to: drag.to, order });
       if (end) this._end({ item, key: drag.key, from: drag.from, to: drag.to, order: [...order] }, true);
       this._say('reorderMoved', drag.key, order);
@@ -585,7 +580,7 @@ export class ReorderElement extends A11yWrapperElement {
   }
 
   private _moveTo(grab: Grab, index: number): void {
-    const order = moveKey(grab.order, grab.key, index);
+    const order = moveReorderKey(grab.order, grab.key, index);
     if (sameOrder(order, grab.order)) return;
     grab.order = order;
     grab.item = this._itemByKey(grab.key) ?? grab.item;
@@ -647,7 +642,7 @@ export class ReorderElement extends A11yWrapperElement {
       el = doc.createElement('div');
       el.id = nextId('a11y-reorder-help');
       el.className = 'a11y-reorder__instructions';
-      for (const [name, value] of Object.entries(HIDDEN)) el.style.setProperty(name, value);
+      hideVisually(el);
       this.append(el);
       this._instructions = el;
     }

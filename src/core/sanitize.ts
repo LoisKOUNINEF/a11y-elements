@@ -36,6 +36,8 @@ const URL_ATTRS = new Set(['href', 'src', 'action', 'formaction', 'poster', 'bac
 const ATTR_ANIMATION_TAGS = new Set(['animate', 'set']);
 
 const SCRIPT_URL = /^javascript:/i;
+/** In a frame's `src`/`data`, a `data:` URL runs script too. */
+const SCRIPT_OR_DATA_URL = /^(javascript|data):/i;
 
 /**
  * `document` and `<form>` are `[LegacyOverrideBuiltIns]` too: once inserted,
@@ -65,6 +67,10 @@ function clobbers(value: string): boolean {
  * no DOM, and non-spec DOMs used for SSR work too — linkedom puts `children`
  * on a mixin, has a stub `childNodes` on `Node.prototype` that subclasses
  * override, and sets `nodeType`/`localName` as data on each node.
+ *
+ * `prop()`/`call()` in `safe-dom.ts` solve the same problem for the library's
+ * own code with a narrower rule (forms and documents only, no linkedom
+ * fallback): see the note there on why the two differ.
  */
 function read<T>(node: unknown, name: string): T {
   const desc = builtIn(node as object, name);
@@ -83,14 +89,13 @@ const elementChildren = (node: unknown): HTMLCollection => read(node, 'children'
 const elementAttributes = (el: Element): NamedNodeMap => read(el, 'attributes');
 const elementLocalName = (el: Element): string => read(el, 'localName');
 const elementNamespace = (el: Element): string | null => read(el, 'namespaceURI');
-const templateContentOf = (el: Element): DocumentFragment => read(el, 'content');
+const readTemplateContent = (el: Element): DocumentFragment => read(el, 'content');
 
 const ELEMENT_NODE = 1;
 
 function childrenOf(root: ParentNode): Element[] {
   return Array.from(elementChildren(root));
 }
-const SCRIPT_OR_DATA_URL = /^(javascript|data):/i;
 
 /** Parses `source` as markup and returns it sanitized, as a string. Only for `String()` fallbacks: rendering inserts the nodes from `parseSanitized()` instead. */
 export function sanitizeMarkup(source: string): string {
@@ -119,7 +124,7 @@ export function parseSanitized(source: string, parent: Node | null): Node[] {
 export function parseInContext(source: string | TrustedHTML, parent: Node | null): ParentNode {
   const holder = doc.createElement('template');
   const parentEl = parent && nodeType(parent) === ELEMENT_NODE ? (parent as Element) : null;
-  if (parentEl && !templateContent(parentEl)) {
+  if (parentEl && !htmlTemplateContent(parentEl)) {
     const context = holder.content.ownerDocument.createElementNS(elementNamespace(parentEl), elementLocalName(parentEl));
     setHTML(context, source);
     return context;
@@ -142,8 +147,8 @@ function isAllowedAttribute(name: string, value: string): boolean {
 const HTML_NS = 'http://www.w3.org/1999/xhtml';
 
 /** Only an HTML `<template>` has a content fragment; `<svg><template>` is a plain element. */
-function templateContent(el: Element): DocumentFragment | null {
-  return elementLocalName(el) === 'template' && elementNamespace(el) === HTML_NS ? templateContentOf(el) : null;
+function htmlTemplateContent(el: Element): DocumentFragment | null {
+  return elementLocalName(el) === 'template' && elementNamespace(el) === HTML_NS ? readTemplateContent(el) : null;
 }
 
 /**
@@ -152,7 +157,7 @@ function templateContent(el: Element): DocumentFragment | null {
  * serializes, and fills `content` with a copy when it is first read: sanitize
  * both.
  */
-function sanitizeTemplate(el: Element, content: DocumentFragment = templateContentOf(el)): void {
+function sanitizeTemplate(el: Element, content: DocumentFragment = readTemplateContent(el)): void {
   sanitizeNode(content);
   sanitizeNode(el);
 }
@@ -175,7 +180,7 @@ function sanitizeNode(root: ParentNode): void {
         invoke(el, 'removeAttribute', attr.name);
       }
     }
-    const content = templateContent(el);
+    const content = htmlTemplateContent(el);
     if (content) sanitizeTemplate(el, content);
     else sanitizeNode(el);
   }

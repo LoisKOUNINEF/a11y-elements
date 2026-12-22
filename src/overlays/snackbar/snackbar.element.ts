@@ -44,27 +44,15 @@ type SnackbarItem = NoticeItem;
  */
 export class SnackbarElement extends A11yNoticeRegionElement<SnackbarItem> {
   protected readonly block = 'a11y-snackbar';
-  protected override readonly atomic = true;
   /** One container per position, created on first use. */
   private _containers = new Map<PassiveOverlayPosition, HTMLElement>();
 
-  override connectedCallback(): void {
-    super.connectedCallback();
+  protected override onRegionConnect(): void {
     this.classList.add('a11y-snackbar-region');
-    this._drainQueue();
   }
 
   notify(message: Content, options: NotifyOptions = {}): void {
-    if (options.maxStack) this.setMaxStack(options.maxStack);
-    this.enqueue({
-      message,
-      type: options.type,
-      position: options.position,
-      duration: options.duration,
-      actionText: options.actionText,
-      onAction: options.onAction,
-      onClose: options.onClose,
-    });
+    this.enqueueNotice(message, options);
   }
 
   /** Default 3000 ms, or 10000 with an action button (time to reach it). */

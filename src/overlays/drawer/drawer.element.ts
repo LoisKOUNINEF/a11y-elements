@@ -1,6 +1,8 @@
 import { A11yModalOverlayElement } from '../core/a11y-modal-overlay-element.js';
 
-export type DrawerEdge = 'left' | 'right' | 'top' | 'bottom';
+const EDGES = ['left', 'right', 'top', 'bottom'] as const;
+
+export type DrawerEdge = (typeof EDGES)[number];
 
 /**
  * A panel that slides in from a screen edge. Same focus-trap/scroll-lock/
@@ -16,8 +18,8 @@ export class DrawerElement extends A11yModalOverlayElement {
   }
 
   get edge(): DrawerEdge {
-    const value = this.getAttribute('edge');
-    return value === 'left' || value === 'top' || value === 'bottom' ? value : 'right';
+    const value = this.getAttribute('edge') as DrawerEdge;
+    return EDGES.includes(value) ? value : 'right';
   }
 
   protected override createBackdrop(): HTMLElement {
@@ -36,7 +38,7 @@ export class DrawerElement extends A11yModalOverlayElement {
     super.onAttributeChanged(name);
     const wrapper = this._wrapper;
     if (name !== 'edge' || !wrapper) return;
-    for (const edge of ['left', 'right', 'top', 'bottom']) wrapper.classList.remove(`a11y-drawer-wrapper--${edge}`);
+    for (const edge of EDGES) wrapper.classList.remove(`a11y-drawer-wrapper--${edge}`);
     wrapper.classList.add(`a11y-drawer-wrapper--${this.edge}`);
   }
 

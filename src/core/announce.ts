@@ -1,4 +1,5 @@
 import { doc } from './safe-dom.js';
+import { hideVisually } from './visually-hidden.js';
 
 export type Politeness = 'polite' | 'assertive';
 
@@ -46,19 +47,6 @@ const state: AnnouncerState = (store[STATE_KEY] ??= { polite: channel(), asserti
 state.polite ??= channel();
 state.assertive ??= channel();
 
-/** Visually hidden through the CSSOM: no stylesheet needed, and allowed under a strict `style-src` CSP. */
-const HIDDEN: Record<string, string> = {
-  position: 'absolute',
-  width: '1px',
-  height: '1px',
-  margin: '-1px',
-  padding: '0',
-  border: '0',
-  overflow: 'hidden',
-  'clip-path': 'inset(50%)',
-  'white-space': 'nowrap',
-};
-
 function regionFor(politeness: Politeness): HTMLElement {
   const ch = state[politeness];
   // Kept only while it's in this page: a test runner that gives each suite a new window leaves
@@ -78,7 +66,7 @@ function regionFor(politeness: Politeness): HTMLElement {
   region.setAttribute('role', politeness === 'assertive' ? 'alert' : 'status');
   region.setAttribute('aria-live', politeness);
   region.setAttribute('aria-atomic', 'true');
-  for (const [name, value] of Object.entries(HIDDEN)) region.style.setProperty(name, value);
+  hideVisually(region);
   doc.body.appendChild(region);
   ch.region = region;
   state.onRegionCreated?.();

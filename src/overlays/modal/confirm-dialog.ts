@@ -17,7 +17,8 @@ export interface ConfirmDialogOptions {
 }
 
 /**
- * Asks a yes/no question in a temporary `<a11y-modal>` and resolves `true`
+ * Asks a yes/no question in a temporary `<a11y-modal alert>` (an
+ * `alertdialog`, described by its message) and resolves `true`
  * only when the confirm button is pressed. Any other close (Cancel, Escape,
  * the backdrop, ×, `dismissAllOverlays()`) resolves `false`. Focus starts on
  * Cancel, so a stray Enter doesn't confirm a destructive action. The modal is
@@ -34,6 +35,8 @@ export function confirmDialog(options: ConfirmDialogOptions): Promise<boolean> {
   const modal = doc.createElement('a11y-modal') as ModalElement;
   modal.classList.add('a11y-confirm');
   modal.setAttribute('initial-focus', '.a11y-confirm__cancel');
+  modal.setAttribute('alert', ''); // a question that needs an answer: read as an alert, with its message
+  if (message) modal.setAttribute('dialog-description', '.a11y-confirm__message');
   appendContent(
     modal,
     h('h2', { class: 'a11y-confirm__title' }, title),

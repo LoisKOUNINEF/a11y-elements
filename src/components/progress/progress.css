@@ -56,3 +56,9 @@
   animation: var(--a11y-progress-animation-name, a11y-progress-indeterminate) var(--a11y-progress-indeterminate-duration, 1.5s) linear infinite;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  /* Still moving, so it still reads as "in progress", but 4× slower. */
+  .a11y-progress__bar:not([value]) {
+    animation-duration: calc(var(--a11y-progress-indeterminate-duration, 1.5s) * 4);
+  }
+}

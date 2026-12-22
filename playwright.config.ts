@@ -1,6 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 
-// Real-browser smoke tests of the built `dist/` (run `npm run build` first, or `npm run test:e2e`).
+// Real-browser tests of the built `dist/` (run `npm run build` first, or `npm run test:e2e`).
 // The unit suite runs in jsdom, which has no layout, focus-on-click or `:disabled` inside a disabled fieldset.
 export default defineConfig({
   testDir: 'e2e',

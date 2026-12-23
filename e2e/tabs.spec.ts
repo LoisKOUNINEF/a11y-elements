@@ -25,6 +25,28 @@ const TABS = (attrs = '') => `
 const tab = (page: Page, name: string) => page.getByRole('tab', { name });
 
 test.describe('tabs', () => {
+  test('an aria-disabled tab is reached by the arrows but never selected; a disabled one is skipped', async ({ page }) => {
+    await setUp(page, TABS());
+    await page.evaluate(() => {
+      document.querySelector('[data-tab="apps"]')!.setAttribute('aria-disabled', 'true');
+    });
+    await tab(page, 'Tools').click();
+    await page.keyboard.press('ArrowRight');
+    await expect(tab(page, 'Apps')).toBeFocused();
+    await expect(tab(page, 'Tools')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByText('Tools panel')).toBeVisible();
+    await page.keyboard.press('ArrowRight');
+    await expect(tab(page, 'Docs')).toHaveAttribute('aria-selected', 'true');
+
+    await page.evaluate(() => {
+      const apps = document.querySelector('[data-tab="apps"]')!;
+      apps.removeAttribute('aria-disabled');
+      apps.setAttribute('disabled', '');
+    });
+    await page.keyboard.press('ArrowLeft');
+    await expect(tab(page, 'Tools')).toBeFocused(); // a natively disabled tab can't take focus
+  });
+
   test('arrow keys move the selection and show its panel', async ({ page }) => {
     await setUp(page, TABS());
     await tab(page, 'Tools').click();

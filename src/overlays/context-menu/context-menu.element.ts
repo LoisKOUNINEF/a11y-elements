@@ -1,6 +1,6 @@
 import { A11yMenuOverlayElement } from '../core/a11y-menu-overlay-element.js';
 import { doc } from '../../core/safe-dom.js';
-import { AnchorBinding } from '../core/anchor-binding.js';
+import { AnchorBinding } from '../../core/anchor-binding.js';
 
 /**
  * A menu that opens at the mouse position on right-click (`contextmenu`) of

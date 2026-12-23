@@ -31,6 +31,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--a11y-notification-banner-gap, 1rem);
+  box-sizing: border-box; /* its padding stays inside the viewport, × included */
   width: 100%;
   padding: var(--a11y-notification-banner-padding, 0.75rem 1.5rem);
   color: var(--a11y-color-text-on-info, var(--a11y-color-text, white));

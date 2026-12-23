@@ -1,0 +1,4 @@
+/* <a11y-button> without its @keyframes, for hosts that can't have global keyframe
+   names (a scoped widget): define your own and set --a11y-button-spinner-animation-name
+   to it. Everything else is as in button.css. */
+@import url('../components/button/button.css');

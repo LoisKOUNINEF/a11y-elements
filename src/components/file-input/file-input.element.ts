@@ -1,16 +1,18 @@
 import { A11yFieldElement } from '../../core/a11y-field-element.js';
 import { setLiveText } from '../../core/announce.js';
+import { syncState } from '../../core/custom-state.js';
 import { syncAttr, syncText } from '../../core/dom-sync.js';
 import type { FieldControl } from '../../core/field.js';
 import { nextId } from '../../core/ids.js';
 import { formatString, getString } from '../../core/strings.js';
 import { doc } from '../../core/safe-dom.js';
+import { GENERATED_ATTR } from '../../core/wrapper-parts.js';
+import { formatSize, intakeFiles, parseSize, sameFiles, type RejectReason } from './intake.js';
 
-/** Marks the markup this element builds, so the field never takes it for a consumer part. */
-const GENERATED = 'data-a11y-generated';
+export { formatSize, parseSize } from './intake.js';
 
-const SIZE_UNITS = ['byte', 'kilobyte', 'megabyte', 'gigabyte'] as const;
-const SIZE_FACTORS: Record<string, number> = { b: 1, kb: 1024, mb: 1024 ** 2, gb: 1024 ** 3 };
+/** The string key of each reason a file is turned down; the `<reason>-rejected-message` attribute overrides it. */
+const REJECT_KEYS = { type: 'fileTypeRejected', size: 'fileSizeRejected', count: 'fileCountRejected' } as const satisfies Record<RejectReason, string>;
 
 /**
  * A file picker built from a real `<input type="file">`, with the same
@@ -62,8 +64,6 @@ export class FileInputElement extends A11yFieldElement<File[]> {
   private _committing = false;
   /** `dragenter`s minus `dragleave`s, since both fire again for every child crossed. */
   private _dragDepth = 0;
-  /** Key for the host's own listeners in `wireOnce()`, which the field base already uses for the host. */
-  private readonly _hostKey = doc.createComment('');
 
   /** Adds files as a drop would: checked against the rules, announced, and followed by `input`/`change` events. */
   addFiles(files: Iterable<File>): void {
@@ -145,7 +145,7 @@ export class FileInputElement extends A11yFieldElement<File[]> {
       for (const button of this._removeButtons()) syncAttr(button, 'disabled', disabled ? '' : null);
     }
 
-    this.wireOnce(this._hostKey, () => {
+    this.wireOnce(this, () => {
       // Capture: runs before the field base's `onChange`/`onInput`, which then see the merged selection.
       this.listen(this, 'input', (event) => this._onNativePick(event), true);
       this.listen(this, 'change', (event) => this._onNativePick(event), true);
@@ -154,7 +154,7 @@ export class FileInputElement extends A11yFieldElement<File[]> {
       this.listen(this, 'dragleave', (event) => this._onDrag(event as DragEvent));
       this.listen(this, 'drop', (event) => this._onDrag(event as DragEvent));
       this.listen(this, 'click', (event) => this._onClick(event));
-    });
+    }, 'file-input');
 
     super._sync();
   }
@@ -180,7 +180,7 @@ export class FileInputElement extends A11yFieldElement<File[]> {
     if (!dropzone) {
       dropzone = doc.createElement('div');
       dropzone.className = 'a11y-file-input__dropzone';
-      dropzone.setAttribute(GENERATED, '');
+      dropzone.setAttribute(GENERATED_ATTR, '');
       const button = doc.createElement('label');
       button.className = 'a11y-file-input__button';
       const prompt = doc.createElement('span');
@@ -201,7 +201,7 @@ export class FileInputElement extends A11yFieldElement<File[]> {
       if (existing) return existing;
       const el = doc.createElement(name === 'status' ? 'div' : 'ul');
       el.className = `a11y-file-input__${name}`;
-      el.setAttribute(GENERATED, '');
+      el.setAttribute(GENERATED_ATTR, '');
       if (name === 'status') el.setAttribute('role', 'status');
       else el.hidden = true;
       return el;
@@ -292,45 +292,17 @@ export class FileInputElement extends A11yFieldElement<File[]> {
     }
   }
 
-  /**
-   * Checks `incoming` against `accept`, `max-size` and `max-files`. With
-   * `multiple`, new files join `current` (skipping, as `duplicates`, ones already there);
-   * without, the first acceptable one replaces it — and if none is, `current`
-   * stays.
-   */
-  private _intake(
-    control: HTMLInputElement,
-    incoming: File[],
-    current: File[],
-  ): { files: File[]; added: File[]; rejected: string[]; duplicates: File[] } {
+  /** Checks `incoming` against `accept`, `max-size` and `max-files` (see `intakeFiles()`), with a message per rejected file. */
+  private _intake(control: HTMLInputElement, incoming: File[], current: File[]): { files: File[]; added: File[]; rejected: string[]; duplicates: File[] } {
     const multiple = control.multiple;
     const maxFiles = multiple ? Math.max(1, Math.floor(this.numberAttr('max-files', Infinity))) : 1;
     const maxSize = parseSize(this.getAttribute('max-size'));
-    const values = {
-      max: String(maxFiles),
-      maxSize: maxSize == null ? '' : formatSize(maxSize, this._lang()),
-    };
-    const files = multiple ? [...current] : [];
-    const added: File[] = [];
+    const values = { max: String(maxFiles), maxSize: maxSize == null ? '' : formatSize(maxSize, this._lang()) };
     const rejected: string[] = [];
-    const duplicates: File[] = [];
-    const reject = (key: 'fileTypeRejected' | 'fileSizeRejected' | 'fileCountRejected', attribute: string, file: File) =>
-      rejected.push(formatString(this.stringAttr(attribute, getString(key)), { ...values, name: file.name }));
-
-    for (const file of incoming) {
-      if (files.some((kept) => sameFile(kept, file))) {
-        duplicates.push(file);
-        continue;
-      }
-      if (!matchesAccept(file, control.accept)) reject('fileTypeRejected', 'type-rejected-message', file);
-      else if (maxSize != null && file.size > maxSize) reject('fileSizeRejected', 'size-rejected-message', file);
-      else if (files.length >= maxFiles) reject('fileCountRejected', 'count-rejected-message', file);
-      else {
-        files.push(file);
-        added.push(file);
-      }
-    }
-    return { files: multiple || added.length ? files : [...current], added, rejected, duplicates };
+    const result = intakeFiles(current, incoming, { multiple, maxFiles, maxSize, accept: control.accept }, (file, reason) =>
+      rejected.push(formatString(this.stringAttr(`${reason}-rejected-message`, getString(REJECT_KEYS[reason])), { ...values, name: file.name })),
+    );
+    return { ...result, rejected };
   }
 
   private _afterSilentChange(control: HTMLInputElement): void {
@@ -425,7 +397,7 @@ export class FileInputElement extends A11yFieldElement<File[]> {
 
   private _announce(messages: string[]): void {
     const status = this._generated('status');
-    // Emptied first, so the same message twice (the same file rejected again) is read again.
+    // `setLiveText()` makes the same message twice (the same file rejected again) read again.
     if (status && messages.length) setLiveText(status, messages.join('. '));
   }
 
@@ -433,67 +405,10 @@ export class FileInputElement extends A11yFieldElement<File[]> {
     const dropzone = this._generated('dropzone');
     if (dropzone) syncAttr(dropzone, 'data-dragover', on ? '' : null);
     if (!on) this._dragDepth = 0;
-    try {
-      if (on) this.internals.states?.add('dragover');
-      else this.internals.states?.delete('dragover');
-    } catch {
-      // Older Chromium only accepted `--dashed` state names.
-    }
+    syncState(this.internals, 'dragover', on);
   }
 
   private _lang(): string | undefined {
     return this.closest('[lang]')?.getAttribute('lang') || undefined;
-  }
-}
-
-function sameFile(a: File, b: File): boolean {
-  return a === b || (a.name === b.name && a.size === b.size && a.lastModified === b.lastModified && a.type === b.type);
-}
-
-function sameFiles(a: File[], b: File[]): boolean {
-  return a.length === b.length && a.every((file, i) => sameFile(file, b[i]!));
-}
-
-/** The `accept` attribute's rules: `.ext`, `type/*` or an exact MIME type. Empty accepts everything. */
-function matchesAccept(file: File, accept: string): boolean {
-  const rules = accept
-    .split(',')
-    .map((rule) => rule.trim().toLowerCase())
-    .filter(Boolean);
-  if (!rules.length) return true;
-  const name = file.name.toLowerCase();
-  const type = file.type.toLowerCase();
-  return rules.some((rule) => {
-    if (rule.startsWith('.')) return name.endsWith(rule);
-    if (rule.endsWith('/*')) return type.startsWith(rule.slice(0, -1));
-    return type === rule;
-  });
-}
-
-/** `5MB`, `500 KB`, `1.5gb` or plain bytes (binary units) → bytes; anything else → no limit. */
-export function parseSize(value: string | null): number | null {
-  const match = value?.trim().match(/^(\d+(?:\.\d+)?)\s*(b|kb|mb|gb)?$/i);
-  if (!match) return null;
-  return Math.round(Number(match[1]) * SIZE_FACTORS[(match[2] ?? 'b').toLowerCase()]!);
-}
-
-/** A size in the largest fitting unit, localized with `Intl` (`1.5 MB`, `1,5 Mo`, …). */
-export function formatSize(bytes: number, lang?: string): string {
-  let value = bytes;
-  let unit = 0;
-  while (value >= 1024 && unit < SIZE_UNITS.length - 1) {
-    value /= 1024;
-    unit++;
-  }
-  const options: Intl.NumberFormatOptions = {
-    style: 'unit',
-    unit: SIZE_UNITS[unit],
-    unitDisplay: unit === 0 ? 'long' : 'short', // "3 bytes", but "1.5 MB"
-    maximumFractionDigits: unit === 0 ? 0 : 1,
-  };
-  try {
-    return new Intl.NumberFormat(lang, options).format(value);
-  } catch {
-    return new Intl.NumberFormat(undefined, options).format(value); // an invalid `lang`
   }
 }

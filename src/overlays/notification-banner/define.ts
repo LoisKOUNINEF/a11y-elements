@@ -27,12 +27,12 @@ function getRegion(): NotificationBannerElement {
 
 /**
  * Convenience: finds (or creates) an `<a11y-notification-banner>` region and
- * shows a banner in it. Skip this entirely and call `.show()` on your own
+ * shows a banner in it. Skip this entirely and call `.notify()` on your own
  * `<a11y-notification-banner>` element directly if you want explicit control
  * over where it lives in the DOM.
  */
 export function showNotificationBanner(message: Content, options: NotificationBannerOptions = {}): void {
-  getRegion().show(message, options);
+  getRegion().notify(message, options);
 }
 
-export * from '../core/zero-build-exports.js';
+export * from '../../core/overlay-zero-build-exports.js';

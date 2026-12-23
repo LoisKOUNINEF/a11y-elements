@@ -1,5 +1,69 @@
 # Changelog
 
+## 1.7.0
+
+### Features
+
+- New `<a11y-button>`, an enhancer for one native `<button>`, like `<a11y-anchor>` for links. `disabled-reason="…"` makes the button unavailable but keeps it focusable: it gets `aria-disabled="true"` and the reason as its description, and clicks, Enter, Space and a form's implicit submission do nothing. `busy` does the same with a CSS spinner and one polite announcement, of `busy-label` or the new `buttonBusy` string. The look of both states comes from `--a11y-button-*` variables, which fall back to the shared `--a11y-color-surface-disabled` and `--a11y-color-text-disabled`.
+
+- `<a11y-radio-group>`: two new CSS variables, `--a11y-radio-group-direction` (default `column`) and `--a11y-radio-group-wrap` (default `nowrap`). Set the first to `row` to put a short group on one line. The legend stays above the options, and the arrow keys work as before.
+
+- `<a11y-floating>`: the launcher's shadow, the one colour the theme couldn't reach, comes from three new variables, `--a11y-floating-launcher-shadow-offset-y`, `-blur` and `-fade`, and is tinted with the launcher's background, like the panel's shadow with its text colour. It looks the same in the light theme.
+
+### Changes
+
+- Toasts, banners and the blocking loader are read once, through `announce()`, instead of being live regions themselves. VoiceOver used to read a toast twice, with "Dismiss" each time, and the blocking loader only read its first message. Now a toast or banner's message is announced once as text; the loader announces its message on open and on every change. Visible behaviour is unchanged.
+
+- `<a11y-anchor>`: Space no longer follows a same-page link. As on any link (and on `<a11y-card-link>`), Enter follows it and Space scrolls the page.
+
+- `<a11y-emergency-dialog>` and `confirmDialog()` are now `role="alertdialog"`, so screen readers announce them as alerts, and `confirmDialog()` is described by its message, which is read as it opens. New for every dialog: `dialog-description="…"` (an id or a selector inside it) points at its message (`aria-describedby`). New on `<a11y-modal>`: the `alert` attribute and property make it an `alertdialog`. For custom subclasses of `A11yModalOverlayElement`: a protected `dialogRole()` hook, and `syncDialogRole()` to apply it while open.
+
+- Under `prefers-reduced-motion: reduce`, `<a11y-spinner>`, the indeterminate `<a11y-progress>` bar (and so `<a11y-blocking-loader>`'s spinner) now run 4× slower instead of at full speed. They keep moving so they still show that something is happening. A duration you set through `--a11y-spinner-duration`, `--a11y-progress-indeterminate-duration` or `--a11y-button-spinner-duration` is slowed the same way.
+
+- The expandable `<a11y-floating>` panel now collapses on a click outside it even when the page stops that click's propagation, as the tooltips, popovers and menus already did, and as the browser's own light dismiss (`popover="auto"`) does. A click in a dropdown or popover opened from the panel still doesn't count as outside.
+
+- Disabled items in `<a11y-tabs>`, `<a11y-dropdown>` and `<a11y-context-menu>` follow the APG's rule, as `<a11y-toolbar>` already did. One with `aria-disabled="true"` now gets focus from the arrow keys, Home/End and (in menus) typeahead, so keyboard and screen-reader users can find it, but it's still never selected or activated. A menu still opens on its first available item, past `aria-disabled` ones. A natively disabled item is still skipped, since it can't take focus.
+
+### Deprecated
+
+These keep working in 1.x and are removed in 2.0:
+
+- `<a11y-notification-banner>`'s `show(message, options)`: use `notify(message, options)`, the name `<a11y-snackbar>` already uses. `showNotificationBanner()` is unchanged.
+- The `IFocusTrapOptions` and `IFocusTrapHelperParams` types: renamed `FocusTrapOptions` and `FocusTrapHelperParams`.
+- The focus trap's `inertTarget` option: use `inertOutside()`, which the library's dialogs use and which knows about stacked layers.
+- `keyOf`, `moveKey` and `targetIndex` from `a11y-elements/components/reorder/element`: renamed `reorderKeyOf`, `moveReorderKey` and `reorderTargetIndex`.
+- Anything `a11y-elements/core` exports that the README doesn't document, such as the overlay registry, inert layers and scroll-lock helpers. 2.0 keeps only the documented functions.
+
+### Fixes
+
+- `<a11y-notification-banner>` is as wide as the window, not 3rem wider: its × button was off-screen, reachable only from the keyboard.
+
+- A checkbox or radio group nested inside another group of the same kind keeps its own legend. The outer group used to remove the inner group's legend when it had none of its own, or to adopt the inner group's fieldset when the inner group was set up first.
+
+- An element removed before the page finished loading no longer runs its deferred setup once it has loaded.
+
+- `<a11y-modal>`, `<a11y-drawer>`, `<a11y-emergency-dialog>`, `<a11y-popover>` and the expandable `<a11y-floating>` panel no longer trap keyboard users on a disabled control that has a `tabindex`, such as `<button disabled tabindex="0">` or a `tabindex` control inside `<fieldset disabled>`. Tab used to stay on the control before it, so every control after it was out of reach. Their focus trap now skips disabled controls.
+
+- `<a11y-anchor>`: a new-tab link keeps its own accessible name, with "(opens in new tab)" after it. An image link used to be named by its URL, a link named with `aria-labelledby` never got the suffix, and a link whose text a framework changed in place kept its old name. The element no longer writes `aria-label`. It names the link with `aria-labelledby="<the link's id> <suffix id>"` (a link without an `id` gets one), or adds the suffix id to the link's own `aria-labelledby`. The suffix lives in a hidden container at the end of `<body>`, or of the link's shadow root, never inside the link.
+
+- `<a11y-input>`, `<a11y-textarea>`, `<a11y-file-input>` and `bindField()` work in a form that has a field named `elements`. That field hides the form's own `elements` list, so a submit attempt threw an error and the first invalid field didn't get focus.
+
+- `<a11y-floating controls>` wires an overlay rendered after it (a lazy route, a framework mounting it later) or replaced by a new element with the same `id`, and a trigger button re-rendered inside it. They used to be wired only when the element connected or `controls` changed: the button then had no `aria-controls` or `aria-expanded`, and a click did nothing.
+
+- The expandable `<a11y-floating>` panel no longer opens with focus on a control the keyboard can't use: one inside a `hidden` or `inert` element, a disabled one, or one with a negative `tabindex` other than `-1`. It now picks its first control the way the focus trap does, including inside open shadow roots.
+
+- `<a11y-floating controls>` gives its trigger `aria-haspopup="dialog"` for your subclasses of `A11yModalOverlayElement` too, not only for the library's dialogs. Each overlay now says what kind of popup it is through a read-only `popupRole` getter (`dialog`, `menu` or `null`), which a subclass can override. A trigger linked to an overlay whose tag is defined later (a lazily loaded bundle) gets its `aria-haspopup` once it's defined.
+
+- `<a11y-focusable>` no longer warns that it has no accessible name when an image inside names it: an `<img alt>`, or an `<svg role="img">` with `aria-label` or `aria-labelledby`. `<a11y-button>` checks its button the same way.
+
+- `<a11y-snackbar>` and `<a11y-notification-banner>` move themselves to `<body>` the same way the other overlays do, so their setup runs once.
+
+### Internal
+
+- ESLint (`npm run lint`: typescript-eslint's recommended rules plus a blank-line rule) runs in CI and before a release.
+
+- The release workflow now runs the bundle-size check and the Playwright suite in Chromium, Firefox and WebKit before publishing.
+
 ## 1.6.0
 
 ### Features

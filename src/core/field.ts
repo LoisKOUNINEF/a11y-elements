@@ -1,7 +1,7 @@
 import { syncAttr, syncIdRef, syncText } from './dom-sync.js';
 import { nextId } from './ids.js';
 import { formatString, getString } from './strings.js';
-import { doc } from './safe-dom.js';
+import { doc, prop } from './safe-dom.js';
 
 /**
  * `bindField()` — the headless primitive behind `<a11y-input>` and
@@ -119,7 +119,8 @@ const CONSTRAINTS: FieldConstraint[] = [
   'stepMismatch',
 ];
 
-const ANNOUNCE_DELAY = 500;
+/** How long typing must pause before the counter announces the characters left, in ms. */
+const COUNTER_ANNOUNCE_DELAY = 500;
 
 export function bindField(initialParts: FieldParts, initialOptions: FieldOptions = {}): FieldBinding {
   const control = initialParts.control;
@@ -133,31 +134,13 @@ export function bindField(initialParts: FieldParts, initialOptions: FieldOptions
   let message = '';
   /** Ids this binding put in `aria-describedby` last time, so it can tell them from the consumer's. */
   let ownedDescribedBy: string[] = [];
-  let ownedLabelledBy: string | null = null;
-  let ownedLabelFor: HTMLLabelElement | null = null;
+  const labelLink = createLabelLink(control);
   let announceTimer: ReturnType<typeof setTimeout> | null = null;
   let resetTimer: ReturnType<typeof setTimeout> | null = null;
   const abort = new AbortController();
   const { signal } = abort;
 
   const state = (): FieldState => ({ valid, message, touched, dirty, showError: shown && !valid });
-
-  function runValidation(): void {
-    control.setCustomValidity('');
-    let custom = '';
-    if (control.validity.valid) {
-      for (const validator of options.validators ?? []) {
-        const result = validator(control.value, control);
-        if (result) {
-          custom = result;
-          break;
-        }
-      }
-    }
-    control.setCustomValidity(custom);
-    valid = !control.willValidate || control.validity.valid;
-    message = valid ? '' : custom || messageFor(control, options.messages) || control.validationMessage;
-  }
 
   function render(): void {
     const showError = shown && !valid;
@@ -170,8 +153,8 @@ export function bindField(initialParts: FieldParts, initialOptions: FieldOptions
       syncAttr(error, 'hidden', showError && message ? null : '');
     }
 
-    const status = renderCounter();
-    linkLabel();
+    const status = parts.counter ? renderCounter(parts.counter, control, threshold()) : null;
+    labelLink.link(parts.label);
     const describedBy = [
       ...(parts.hints ?? []).map((hint) => ensureId(hint, 'a11y-field-hint')),
       ...(error && showError && message ? [error.id] : []),
@@ -183,52 +166,6 @@ export function bindField(initialParts: FieldParts, initialOptions: FieldOptions
     ownedDescribedBy = describedBy;
 
     options.onStateChange?.(state());
-  }
-
-  function linkLabel(): void {
-    ensureId(control, 'a11y-field');
-    const { label } = parts;
-    const isLabel = label instanceof HTMLLabelElement;
-
-    if (ownedLabelFor && ownedLabelFor !== label) {
-      if (ownedLabelFor.htmlFor === control.id) syncAttr(ownedLabelFor, 'for', null);
-      ownedLabelFor = null;
-    }
-    if (isLabel && !label.htmlFor) ownedLabelFor = label;
-    if (isLabel && ownedLabelFor === label) syncAttr(label, 'for', control.id);
-
-    const labelledBy = label && !isLabel ? ensureId(label, 'a11y-field-label') : null;
-    if (ownedLabelledBy && ownedLabelledBy !== labelledBy) syncIdRef(control, 'aria-labelledby', ownedLabelledBy, false);
-    if (labelledBy) syncIdRef(control, 'aria-labelledby', labelledBy, true);
-    ownedLabelledBy = labelledBy;
-  }
-
-  /** Renders the counter's text and returns its announcement span, when it has one. */
-  function renderCounter(): HTMLElement | null {
-    const { counter } = parts;
-    if (!counter) return null;
-    const max = control.maxLength;
-    syncAttr(counter, 'hidden', max >= 0 ? null : '');
-    if (max < 0) return null;
-
-    let text = counter.querySelector<HTMLElement>(':scope > .a11y-counter__text');
-    let status = counter.querySelector<HTMLElement>(':scope > .a11y-counter__status');
-    if (!text) {
-      text = doc.createElement('span');
-      text.className = 'a11y-counter__text';
-      text.setAttribute('aria-hidden', 'true');
-      counter.prepend(text);
-    }
-    if (!status) {
-      status = doc.createElement('span');
-      status.className = 'a11y-counter__status';
-      status.setAttribute('aria-live', 'polite');
-      counter.append(status);
-    }
-    ensureId(status, 'a11y-field-counter');
-    syncText(text, formatString(getString('characterCount'), { count: String(control.value.length), max: String(max) }));
-    if (remaining() > threshold()) syncText(status, '');
-    return status;
   }
 
   const remaining = (): number => control.maxLength - control.value.length;
@@ -246,11 +183,11 @@ export function bindField(initialParts: FieldParts, initialOptions: FieldOptions
         const count = Math.max(0, remaining());
         syncText(status, formatString(getString(count === 1 ? 'characterRemaining' : 'charactersRemaining'), { count: String(count) }));
       }
-    }, ANNOUNCE_DELAY);
+    }, COUNTER_ANNOUNCE_DELAY);
   }
 
   function update(): FieldState {
-    runValidation();
+    ({ valid, message } = validateControl(control, options));
     render();
     return state();
   }
@@ -258,8 +195,9 @@ export function bindField(initialParts: FieldParts, initialOptions: FieldOptions
   /** Focuses `control` if it's its form's first invalid native control (what the canceled bubble would have done). */
   function focusIfFirstInvalid(): void {
     const form = control.form;
+    // Through prop(): a control named "elements" shadows the form's built-in.
     const first = form
-      ? [...form.elements].find(
+      ? [...prop(form, 'elements')].find(
           (el): el is FieldControl | HTMLSelectElement =>
             el.matches('input, select, textarea') &&
             (el as HTMLInputElement).willValidate &&
@@ -353,16 +291,97 @@ export function bindField(initialParts: FieldParts, initialOptions: FieldOptions
         syncAttr(parts.error, 'hidden', '');
       }
       for (const id of ownedDescribedBy) syncIdRef(control, 'aria-describedby', id, false);
-      if (ownedLabelledBy) syncIdRef(control, 'aria-labelledby', ownedLabelledBy, false);
-      if (ownedLabelFor?.htmlFor === control.id) syncAttr(ownedLabelFor, 'for', null);
       ownedDescribedBy = [];
-      ownedLabelledBy = null;
-      ownedLabelFor = null;
+      labelLink.release();
     },
   };
 
   update();
   return binding;
+}
+
+/**
+ * Runs the native constraints, then (only when they pass) `options.validators`, the first
+ * message winning; the result goes to `setCustomValidity()` so the form sees it too.
+ */
+function validateControl(control: FieldControl, options: FieldOptions): { valid: boolean; message: string } {
+  control.setCustomValidity('');
+  let custom = '';
+  if (control.validity.valid) {
+    for (const validator of options.validators ?? []) {
+      const result = validator(control.value, control);
+      if (result) {
+        custom = result;
+        break;
+      }
+    }
+  }
+  control.setCustomValidity(custom);
+  const valid = !control.willValidate || control.validity.valid;
+  return { valid, message: valid ? '' : custom || messageFor(control, options.messages) || control.validationMessage };
+}
+
+/**
+ * Names `control` by `label`: a `<label>` without its own `for` gets one pointing at the control,
+ * anything else is added to `aria-labelledby`. Remembers what it set, so a new label (or
+ * `release()`) takes back only that, never the consumer's own.
+ */
+function createLabelLink(control: FieldControl): { link(label: HTMLElement | null | undefined): void; release(): void } {
+  let ownedFor: HTMLLabelElement | null = null;
+  let ownedLabelledBy: string | null = null;
+  const releaseFor = (): void => {
+    if (ownedFor?.htmlFor === control.id) syncAttr(ownedFor, 'for', null);
+    ownedFor = null;
+  };
+  const setLabelledBy = (id: string | null): void => {
+    if (ownedLabelledBy && ownedLabelledBy !== id) syncIdRef(control, 'aria-labelledby', ownedLabelledBy, false);
+    if (id) syncIdRef(control, 'aria-labelledby', id, true);
+    ownedLabelledBy = id;
+  };
+  return {
+    link(label) {
+      ensureId(control, 'a11y-field');
+      const isLabel = label instanceof HTMLLabelElement;
+      if (ownedFor && ownedFor !== label) releaseFor();
+      if (isLabel && !label.htmlFor) ownedFor = label;
+      if (isLabel && ownedFor === label) syncAttr(label, 'for', control.id);
+      setLabelledBy(label && !isLabel ? ensureId(label, 'a11y-field-label') : null);
+    },
+    release() {
+      releaseFor();
+      setLabelledBy(null);
+    },
+  };
+}
+
+/**
+ * Renders a counter's visible "12/100" (hidden from screen readers) and its polite status
+ * span, which it returns; the status is emptied while more than `threshold` characters remain.
+ * Hidden, returning null, when the control has no `maxlength`.
+ */
+function renderCounter(counter: HTMLElement, control: FieldControl, threshold: number): HTMLElement | null {
+  const max = control.maxLength;
+  syncAttr(counter, 'hidden', max >= 0 ? null : '');
+  if (max < 0) return null;
+
+  let text = counter.querySelector<HTMLElement>(':scope > .a11y-counter__text');
+  let status = counter.querySelector<HTMLElement>(':scope > .a11y-counter__status');
+  if (!text) {
+    text = doc.createElement('span');
+    text.className = 'a11y-counter__text';
+    text.setAttribute('aria-hidden', 'true');
+    counter.prepend(text);
+  }
+  if (!status) {
+    status = doc.createElement('span');
+    status.className = 'a11y-counter__status';
+    status.setAttribute('aria-live', 'polite');
+    counter.append(status);
+  }
+  ensureId(status, 'a11y-field-counter');
+  syncText(text, formatString(getString('characterCount'), { count: String(control.value.length), max: String(max) }));
+  if (max - control.value.length > threshold) syncText(status, '');
+  return status;
 }
 
 function messageFor(control: FieldControl, messages: FieldMessages = {}): string {

@@ -153,6 +153,14 @@ describe('a11y-focusable', () => {
     warn.mockRestore();
   });
 
+  it('does not warn when named by an image inside it', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    mount('<img src="menu.svg" alt="Menu">');
+    mount('<svg role="img" aria-label="Menu"></svg>');
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
   it('a pointer click while aria-disabled="true" reaches no click listener, as the keyboard', () => {
     const el = mount();
     el.setAttribute('aria-disabled', 'true');

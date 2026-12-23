@@ -1,20 +1,10 @@
 import { A11yWrapperElement } from '../../core/a11y-wrapper-element.js';
 import { syncAttr } from '../../core/dom-sync.js';
-
-type Orientation = 'horizontal' | 'vertical';
+import { canTakeFocus, rovingTarget, type Orientation } from '../../core/roving.js';
 
 const ITEM_SELECTOR = 'button, [role="button"], [tabindex]';
 /** Containers whose controls belong to another widget, not to this toolbar. */
 const NESTED_SELECTOR = '[role="toolbar"], [role="menu"], [role="menubar"], a11y-toolbar, a11y-dropdown, a11y-context-menu';
-
-/** Natively disabled (its own `disabled`, or a disabled `<fieldset>` around it): it can't take focus. */
-function isNativelyDisabled(el: Element): boolean {
-  try {
-    return el.matches(':disabled');
-  } catch {
-    return el.hasAttribute('disabled');
-  }
-}
 
 /**
  * Enhances a row of the consumer's own controls into the WAI-ARIA Toolbar
@@ -82,11 +72,11 @@ export class ToolbarElement extends A11yWrapperElement {
   private _resolveStop(items: HTMLElement[]): HTMLElement | null {
     if (!items.length) return null;
     const at = this._stop ? items.indexOf(this._stop) : -1;
-    if (at !== -1 && !isNativelyDisabled(items[at]!)) return items[at]!;
+    if (at !== -1 && canTakeFocus(items[at]!)) return items[at]!;
     const start = at !== -1 ? at + 1 : Math.min(this._stopIndex, items.length - 1);
     for (let i = 0; i < items.length; i++) {
       const candidate = items[(start + i) % items.length]!;
-      if (!isNativelyDisabled(candidate)) return candidate;
+      if (canTakeFocus(candidate)) return candidate;
     }
     // Every item is disabled (a disabled <fieldset> around the toolbar, say): none is focusable, so
     // keep the stop where it was. Re-enabled from outside, where no mutation reaches us, it's back
@@ -120,26 +110,17 @@ export class ToolbarElement extends A11yWrapperElement {
     if (!(target instanceof Element)) return;
     const items = this.items;
     const item = items.find((el) => el === target) ?? items.find((el) => el.contains(target));
-    if (item && !isNativelyDisabled(item)) this._setStop(item, items);
+    if (item && canTakeFocus(item)) this._setStop(item, items);
   }
 
   private _onKeydown(e: KeyboardEvent): void {
     if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
     const all = this.items;
-    const items = all.filter((el) => !isNativelyDisabled(el));
-    const index = items.indexOf(e.target as HTMLElement);
-    if (index === -1) return;
-
-    const vertical = this.orientation === 'vertical';
-    const rtl = !vertical && getComputedStyle(this).direction === 'rtl';
-    const prevKey = vertical ? 'ArrowUp' : rtl ? 'ArrowRight' : 'ArrowLeft';
-    const nextKey = vertical ? 'ArrowDown' : rtl ? 'ArrowLeft' : 'ArrowRight';
-
-    let next: HTMLElement | undefined;
-    if (e.key === prevKey) next = items[(index - 1 + items.length) % items.length];
-    else if (e.key === nextKey) next = items[(index + 1) % items.length];
-    else if (e.key === 'Home') next = items[0];
-    else if (e.key === 'End') next = items[items.length - 1];
+    const items = all.filter(canTakeFocus); // aria-disabled items stay reachable
+    if (!items.includes(e.target as HTMLElement)) return;
+    const orientation = this.orientation;
+    const rtl = orientation === 'horizontal' && getComputedStyle(this).direction === 'rtl';
+    const next = rovingTarget(items, e.target as HTMLElement, e.key, { orientation, rtl });
     if (!next) return;
 
     e.preventDefault();

@@ -154,6 +154,26 @@ describe('FocusTrapHelper', () => {
     expect(document.activeElement).toBe(container.querySelector('#last'));
   });
 
+  it('excludes disabled controls that have a tabindex, alone or in a disabled fieldset', () => {
+    container.innerHTML = `
+      <button id="first">First</button>
+      <button disabled tabindex="0">Disabled</button>
+      <fieldset disabled tabindex="0"><input tabindex="0" aria-label="Note"></fieldset>
+      <div id="custom" role="button" tabindex="0">Not a form control, still a stop</div>
+      <button id="last">Last</button>
+    `;
+    const trap = new FocusTrapHelper({ container });
+    trap.activate();
+    container.querySelector<HTMLElement>('#first')!.focus();
+    tab(container);
+    expect(document.activeElement).toBe(container.querySelector('#custom'));
+    tab(container);
+    expect(document.activeElement).toBe(container.querySelector('#last'));
+    tab(container, true);
+    tab(container, true);
+    expect(document.activeElement).toBe(container.querySelector('#first'));
+  });
+
   it('calls onDeactivate on Escape by default', () => {
     const onDeactivate = vi.fn();
     const trap = new FocusTrapHelper({ container, options: { onDeactivate } });
@@ -501,7 +521,6 @@ describe('focusReturnTarget — triggers the browser did not focus (Safari)', ()
     expect(document.activeElement).toBe(outside);
   });
 });
-
 
 describe('FocusTrapHelper — closing a lower trap first', () => {
   it("doesn't pull focus out of the trap still on top, which later returns where the lower one would have", () => {

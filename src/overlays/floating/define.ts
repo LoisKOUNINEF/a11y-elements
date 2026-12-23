@@ -10,4 +10,4 @@ declare global {
 }
 
 export { FloatingElement, type FloatingCloseReason, type FloatingPosition };
-export * from '../core/zero-build-exports.js';
+export * from '../../core/overlay-zero-build-exports.js';

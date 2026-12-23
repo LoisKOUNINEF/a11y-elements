@@ -18,10 +18,7 @@ import { el } from '../../core/dom-nodes.js';
  * <a11y-blocking-loader message="Saving your changes…"></a11y-blocking-loader>
  * ```
  *
- * Composes a real `<a11y-spinner>` child directly — the framework-agnostic
- * replacement for the old `[data-component]`/`childConfigs()` composition
- * model, which needed a whole registry indirection just to mount a nested
- * component; here it's just `document.createElement`.
+ * Shows its own `<a11y-spinner>`, created as a child.
  */
 export class BlockingLoaderElement extends A11yOverlayElement {
   static override get observedAttributes(): string[] {
@@ -36,7 +33,9 @@ export class BlockingLoaderElement extends A11yOverlayElement {
   private _returnFocusTo: HTMLElement | null = null;
 
   protected override onAttributeChanged(name: string): void {
-    if (name === 'message' && this._isShowing) this._renderContent();
+    if (name !== 'message' || !this._isShowing) return;
+    this._renderContent();
+    this._announceMessage();
   }
 
   protected override onStringsChange(): void {
@@ -46,14 +45,10 @@ export class BlockingLoaderElement extends A11yOverlayElement {
   protected override _show(): void {
     if (this._isShowing) return;
     lockScroll();
-    this.setAttribute('role', 'alert');
-    this.setAttribute('aria-live', 'assertive');
     this.setAttribute('tabindex', '-1');
     this.classList.add('a11y-blocking-loader-overlay');
     this._renderContent();
-    // VoiceOver doesn't read an alert that appears together with its text: also announce it
-    // through announce()'s region, which is already on the page.
-    announce(this.message ?? getString('loading'), { politeness: 'assertive' });
+    this._announceMessage();
 
     this._restoreInert = inertOutside(this);
     this._returnFocusTo = focusReturnTarget();
@@ -67,8 +62,6 @@ export class BlockingLoaderElement extends A11yOverlayElement {
     unlockScroll();
     this.replaceChildren();
     this.classList.remove('a11y-blocking-loader-overlay');
-    this.removeAttribute('role');
-    this.removeAttribute('aria-live');
     this.removeAttribute('tabindex');
 
     this._restoreInert?.();
@@ -80,9 +73,18 @@ export class BlockingLoaderElement extends A11yOverlayElement {
     this._onHidden();
   }
 
+  /**
+   * The loader is no live region and its content is hidden from screen readers: each message is
+   * announced once, through `announce()`'s region, on show and on every change. (As a live region,
+   * VoiceOver read only its first message, and missed one that appeared together with it.)
+   */
+  private _announceMessage(): void {
+    announce(this.message ?? getString('loading'), { politeness: 'assertive' });
+  }
+
   private _renderContent(): void {
     const message = this.message;
-    this.replaceChildren(el('a11y-spinner', { size: '3rem', label: message ?? getString('loading') }));
-    if (message) this.append(el('p', { class: 'a11y-blocking-loader-overlay__message' }, message));
+    this.replaceChildren(el('a11y-spinner', { size: '3rem', label: message ?? getString('loading'), 'aria-hidden': 'true' }));
+    if (message) this.append(el('p', { class: 'a11y-blocking-loader-overlay__message', 'aria-hidden': 'true' }, message));
   }
 }

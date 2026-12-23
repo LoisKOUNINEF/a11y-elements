@@ -2,6 +2,7 @@ import { A11yWrapperElement } from '../../core/a11y-wrapper-element.js';
 import { announce } from '../../core/announce.js';
 import { syncAttr, syncClass } from '../../core/dom-sync.js';
 import { nextId } from '../../core/ids.js';
+import { createTypeahead, rovingTarget } from '../../core/roving.js';
 import { call, doc } from '../../core/safe-dom.js';
 import { formatString, getString } from '../../core/strings.js';
 
@@ -38,7 +39,6 @@ interface TreeIndex {
 }
 
 const ITEM = '[data-tree-item]';
-const TYPEAHEAD_MS = 500;
 const FOCUSABLE_TOGGLE = 'button, a[href], input, select, textarea, summary, [tabindex]';
 
 /** An item's own key (`data-tree-item="key"`), or '' when it has none. */
@@ -120,8 +120,7 @@ export class TreeElement extends A11yWrapperElement {
   private _hadFocus = false;
   private _root: HTMLElement | null = null;
   private _syncing = false;
-  private _typeahead = '';
-  private _typeaheadTimer: ReturnType<typeof setTimeout> | undefined;
+  private readonly _typeahead = createTypeahead();
 
   get selection(): TreeSelection {
     const value = this.getAttribute('selection');
@@ -205,8 +204,7 @@ export class TreeElement extends A11yWrapperElement {
   }
 
   protected override onDisconnect(): void {
-    clearTimeout(this._typeaheadTimer);
-    this._typeahead = '';
+    this._typeahead.reset();
     this._hadFocus = false;
   }
 
@@ -610,16 +608,10 @@ export class TreeElement extends A11yWrapperElement {
     let next: HTMLElement | undefined;
     switch (e.key) {
       case 'ArrowDown':
-        next = visible[index + 1];
-        break;
       case 'ArrowUp':
-        next = visible[index - 1];
-        break;
       case 'Home':
-        next = visible[0];
-        break;
       case 'End':
-        next = visible[visible.length - 1];
+        next = rovingTarget(visible, item, e.key, { orientation: 'vertical', wrap: false });
         break;
       case openKey:
         if (isParent && !this._isExpanded(item)) this._setExpanded([item], true);
@@ -643,7 +635,7 @@ export class TreeElement extends A11yWrapperElement {
         break;
       default:
         if (e.key.length !== 1) return;
-        next = this._typeaheadMatch(e.key, visible, index);
+        next = this._typeahead.match(e.key, visible, index, (el) => this._labelText(el) ?? '');
         if (!next) {
           e.preventDefault();
           return;
@@ -696,25 +688,6 @@ export class TreeElement extends A11yWrapperElement {
     this._setFocused(next);
     this._sync();
     next.focus();
-  }
-
-  /** The visible item whose label starts with what was typed: one letter again and again cycles through its matches. */
-  private _typeaheadMatch(char: string, visible: HTMLElement[], index: number): HTMLElement | undefined {
-    clearTimeout(this._typeaheadTimer);
-    this._typeahead += char.toLowerCase();
-    this._typeaheadTimer = setTimeout(() => (this._typeahead = ''), TYPEAHEAD_MS);
-
-    const query = this._typeahead;
-    const repeated = [...query].every((c) => c === query[0]);
-    const search = repeated ? char.toLowerCase() : query;
-    // A new letter (or one repeated) looks from the next item; a longer prefix may still match the current one.
-    const start = repeated ? index + 1 : index;
-    for (let i = 0; i < visible.length; i++) {
-      const candidate = visible[(start + i) % visible.length]!;
-      const text = this._labelText(candidate)?.toLowerCase() ?? '';
-      if (text.startsWith(search)) return candidate;
-    }
-    return undefined;
   }
 
   // --- selection ---

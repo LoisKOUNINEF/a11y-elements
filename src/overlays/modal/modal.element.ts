@@ -12,14 +12,24 @@ import { A11yModalOverlayElement } from '../core/a11y-modal-overlay-element.js';
  *
  * Toggle via the `open` attribute/property or `.show()`/`.close()`.
  *
- * Dropped from the old version: automatically capitalizing `viewName` and
- * setting `document.title` on open (via a since-removed pipe registry) —
- * that's a routing concern, not something a generic dialog primitive should
- * own. Use `onClose`/listen for `a11y-overlay-open` if you need it.
+ * It doesn't touch `document.title`, a routing concern: listen for
+ * `a11y-overlay-open`/`a11y-overlay-close` to change it.
  */
 export class ModalElement extends A11yModalOverlayElement {
   static override get observedAttributes(): string[] {
-    return [...super.observedAttributes, 'fullscreen'];
+    return [...super.observedAttributes, 'fullscreen', 'alert'];
+  }
+
+  /** `alert`: an urgent dialog that needs an answer (`role="alertdialog"`), as `confirmDialog()` makes. */
+  get alert(): boolean {
+    return this.boolAttr('alert');
+  }
+  set alert(value: boolean) {
+    this.setBoolAttr('alert', value);
+  }
+
+  protected override dialogRole(): 'dialog' | 'alertdialog' {
+    return this.alert ? 'alertdialog' : 'dialog';
   }
 
   protected override createBackdrop(): HTMLElement {
@@ -36,6 +46,7 @@ export class ModalElement extends A11yModalOverlayElement {
 
   protected override onAttributeChanged(name: string): void {
     super.onAttributeChanged(name);
+    if (name === 'alert') this.syncDialogRole();
     if (name !== 'fullscreen') return;
     const fullscreen = this.boolAttr('fullscreen');
     this._backdrop?.classList.toggle('a11y-modal-overlay--fullscreen', fullscreen);

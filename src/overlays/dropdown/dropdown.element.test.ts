@@ -212,9 +212,16 @@ describe('a11y-dropdown — arrow keys on the trigger', () => {
     expect(document.activeElement!.textContent).toBe('Delete');
   });
 
-  it('ArrowUp skips a disabled last item', () => {
+  it('ArrowUp opens on the last available item, past an aria-disabled or natively disabled last one', () => {
     const el = mount();
     el.lastElementChild!.setAttribute('aria-disabled', 'true');
+    anchor.focus();
+    press('ArrowUp');
+    expect(document.activeElement!.textContent).toBe('Edit');
+    document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true, cancelable: true }));
+    expect(document.activeElement!.textContent).toBe('Delete'); // still reachable once open
+    el.open = false;
+    el.lastElementChild!.outerHTML = '<button role="menuitem" disabled>Delete</button>';
     anchor.focus();
     press('ArrowUp');
     expect(document.activeElement!.textContent).toBe('Edit');

@@ -12,7 +12,7 @@ function mount(): HTMLElement & { open: boolean } {
 }
 
 describe('a11y-blocking-loader', () => {
-  it("also announces its message through announce()'s assertive region (VoiceOver skips an alert shown with its text)", () => {
+  it("announces its message through announce()'s assertive region on show", () => {
     vi.useFakeTimers();
     try {
       const el = mount();
@@ -26,15 +26,38 @@ describe('a11y-blocking-loader', () => {
     }
   });
 
-  it('sets role=alert, aria-live=assertive (no aria-busy, which would mute the alert), and locks scroll on open', () => {
+  it('is no live region, hides its content from screen readers, and locks scroll on open', () => {
     const el = mount();
+    el.setAttribute('message', 'Saving…');
     document.body.appendChild(el);
     el.open = true;
 
-    expect(el.getAttribute('role')).toBe('alert');
+    expect(el.hasAttribute('role')).toBe(false);
+    expect(el.hasAttribute('aria-live')).toBe(false);
     expect(el.hasAttribute('aria-busy')).toBe(false);
-    expect(el.getAttribute('aria-live')).toBe('assertive');
+    for (const child of Array.from(el.children)) expect(child.getAttribute('aria-hidden')).toBe('true');
     expect(document.documentElement.classList.contains('a11y-no-scroll')).toBe(true);
+  });
+
+  it('announces each new message once while shown', () => {
+    vi.useFakeTimers();
+    try {
+      const el = mount();
+      el.setAttribute('message', 'Step 1 of 3');
+      document.body.append(el);
+      el.open = true;
+      vi.advanceTimersByTime(100);
+      const region = document.querySelector('.a11y-live-announcer[role="alert"]')!;
+      expect(region.textContent).toBe('Step 1 of 3');
+      el.setAttribute('message', 'Step 2 of 3');
+      vi.advanceTimersByTime(100);
+      expect(region.textContent).toBe('Step 2 of 3');
+      el.setAttribute('message', 'Step 2 of 3'); // unchanged: not announced again
+      vi.advanceTimersByTime(100);
+      expect(region.textContent).toBe('Step 2 of 3');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('composes a real <a11y-spinner> with a 3rem size', () => {

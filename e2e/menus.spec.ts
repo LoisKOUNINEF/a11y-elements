@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { loadPage } from './support.js';
 
 /**
  * `<a11y-dropdown>` and `<a11y-context-menu>` with real keys, clicks and right-clicks.
@@ -30,23 +31,40 @@ const DROPDOWN = `<button id="actions">Actions</button>
   <input id="after" aria-label="After">`;
 
 test.describe('dropdown with the keyboard', () => {
-  test('Enter opens it on the first enabled item; arrows skip disabled items and wrap; Home/End', async ({ page }) => {
+  test('Enter opens it on the first available item; arrows reach aria-disabled items, skip natively disabled ones, and wrap; Home/End', async ({ page }) => {
     await setUp(page, DROPDOWN);
     const trigger = page.locator('#actions');
     await trigger.focus();
     await page.keyboard.press('Enter');
     await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    await expect(item(page, 'Edit')).toBeFocused(); // opens past the aria-disabled Archive
+    await page.keyboard.press('ArrowUp');
+    await expect(item(page, 'Archive')).toBeFocused(); // aria-disabled: focusable, so it can be found (APG)
+    await page.keyboard.press('ArrowDown');
     await expect(item(page, 'Edit')).toBeFocused();
     await page.keyboard.press('ArrowDown');
-    await expect(item(page, 'Delete')).toBeFocused(); // Share is disabled
+    await expect(item(page, 'Delete')).toBeFocused(); // Share is natively disabled
     await page.keyboard.press('ArrowDown');
-    await expect(item(page, 'Edit')).toBeFocused(); // wraps, skipping Archive
+    await expect(item(page, 'Archive')).toBeFocused(); // wraps
     await page.keyboard.press('ArrowUp');
     await expect(item(page, 'Delete')).toBeFocused();
     await page.keyboard.press('Home');
-    await expect(item(page, 'Edit')).toBeFocused();
+    await expect(item(page, 'Archive')).toBeFocused();
     await page.keyboard.press('End');
     await expect(item(page, 'Delete')).toBeFocused();
+  });
+
+  test('Enter and Space on an aria-disabled item run nothing and keep the menu open', async ({ page }) => {
+    await setUp(page, DROPDOWN);
+    await page.locator('#actions').focus();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Home');
+    await expect(item(page, 'Archive')).toBeFocused();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Space');
+    expect(await clicked(page)).toEqual([]);
+    await expect(page.locator('#actions')).toHaveAttribute('aria-expanded', 'true');
+    await expect(item(page, 'Archive')).toBeFocused();
   });
 
   test('Escape closes it and gives focus back to the trigger', async ({ page }) => {
@@ -66,7 +84,7 @@ test.describe('dropdown with the keyboard', () => {
     const trigger = page.locator('#actions');
     await trigger.focus();
     await page.keyboard.press('Enter');
-    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('End');
     await page.keyboard.press('Enter');
     expect(await clicked(page)).toEqual(['Delete']);
     await expect(trigger).toHaveAttribute('aria-expanded', 'false');
@@ -145,11 +163,15 @@ test.describe('context menu', () => {
     expect(box.y + box.height).toBeLessThanOrEqual(595); // flipped above the pointer
   });
 
-  test('arrows skip disabled items, Enter clicks one and closes; Escape gives focus back to the trigger', async ({ page }) => {
+  test('arrows reach an aria-disabled item, Enter clicks an enabled one and closes; Escape gives focus back to the trigger', async ({ page }) => {
     await setUp(page, CONTEXT_MENU);
     await page.locator('#canvas').focus();
     await page.mouse.click(200, 150, { button: 'right' });
     await expect(item(page, 'Copy')).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(item(page, 'Cut')).toBeFocused(); // aria-disabled: found, not run
+    await page.keyboard.press('Enter');
+    expect(await clicked(page)).toEqual([]);
     await page.keyboard.press('ArrowDown');
     await expect(item(page, 'Paste')).toBeFocused();
     await page.keyboard.press('Enter');
@@ -289,7 +311,7 @@ test.describe('typeahead', () => {
 });
 
 test.describe('arrow keys on the dropdown trigger', () => {
-  test('ArrowDown opens on the first enabled item, ArrowUp on the last, without scrolling the page', async ({ page }) => {
+  test('ArrowDown opens on the first available item, ArrowUp on the last, without scrolling the page', async ({ page }) => {
     await setUp(page, `<div style="height: 3000px"></div>${DROPDOWN}`);
     const trigger = page.locator('#actions');
     await trigger.scrollIntoViewIfNeeded();
@@ -302,5 +324,46 @@ test.describe('arrow keys on the dropdown trigger', () => {
     await page.keyboard.press('ArrowUp');
     await expect(item(page, 'Delete')).toBeFocused();
     expect(await page.evaluate(() => scrollY)).toBe(scrollBefore);
+  });
+});
+
+test.describe('dropdown', () => {
+  test('the trigger opens and closes it with real clicks', async ({ page }) => {
+    await loadPage(
+      page,
+      `<button id="actions">Actions</button>
+      <a11y-dropdown anchor="actions"><div role="menuitem">Edit</div><div role="menuitem">Delete</div></a11y-dropdown>`,
+    );
+    const trigger = page.locator('#actions');
+    await trigger.click();
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.getByRole('menuitem', { name: 'Edit' })).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(page.getByRole('menuitem', { name: 'Delete' })).toBeFocused();
+
+    await trigger.click();
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  });
+});
+
+test.describe('modal opened from a menu item', () => {
+  test("focus comes back to the dropdown's trigger, not the hidden item", async ({ page }) => {
+    await loadPage(
+      page,
+      `<button id="actions">Actions</button>
+      <a11y-dropdown anchor="actions"><button role="menuitem" id="settings">Settings…</button></a11y-dropdown>
+      <a11y-modal id="m"><h2>Settings</h2><button>OK</button></a11y-modal>`,
+    );
+    await page.evaluate(() => {
+      document.getElementById('settings')!.addEventListener('click', () => ((document.getElementById('m') as HTMLElement & { open: boolean }).open = true));
+    });
+    await page.locator('#actions').focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('menuitem', { name: 'Settings…' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog', { name: 'Settings' })).toBeHidden();
+    await expect(page.locator('#actions')).toBeFocused();
   });
 });

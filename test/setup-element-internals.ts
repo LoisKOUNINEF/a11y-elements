@@ -4,6 +4,9 @@
  * readable `validity`/`validationMessage`/`validationAnchor`) and `states` —
  * enough to assert what the element mirrors. It doesn't make the host take
  * part in form validation or submission.
+ *
+ * Don't trust a jsdom pass on focus: it focuses disabled buttons, has no
+ * layout, and lets nothing shadow `form.elements`. Those cases need an e2e test.
  */
 const proto = ElementInternals.prototype as ElementInternals & Record<string, unknown>;
 

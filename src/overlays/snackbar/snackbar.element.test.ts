@@ -30,38 +30,45 @@ describe('a11y-snackbar element', () => {
     expect(el.querySelector('.a11y-snackbar__message').firstChild).toBe(link);
   });
 
-  it('portals itself to document.body and sets aria-live/region attributes', () => {
+  it('portals itself to document.body; the region is no live region (messages go through announce())', () => {
     const host = document.createElement('div');
     document.body.appendChild(host);
     const el = document.createElement('a11y-snackbar') as any;
     host.appendChild(el);
 
     expect(el.parentNode).toBe(document.body);
-    expect(el.getAttribute('aria-live')).toBe('polite');
+    expect(el.hasAttribute('aria-live')).toBe(false);
     expect(el.classList.contains('a11y-passive-overlay-region')).toBe(true);
     expect(el.classList.contains('a11y-snackbar-region')).toBe(true);
   });
 
-  it('shows a toast with role=status by default, in the bottom container', () => {
+  it('shows a toast in the bottom container, with no live role of its own, and announces its message politely once', () => {
+    vi.useFakeTimers();
     const el = document.createElement('a11y-snackbar') as any;
     document.body.appendChild(el);
-    el.notify('Saved');
+    el.notify('Saved', { actionText: 'Undo' });
 
     const toast = el.querySelector('.a11y-snackbar')!;
-    expect(toast.getAttribute('role')).toBe('status');
+    expect(toast.hasAttribute('role')).toBe(false);
+    expect(toast.hasAttribute('aria-live')).toBe(false);
+    vi.advanceTimersByTime(100);
+    expect(document.querySelector('.a11y-live-announcer[role="status"]')!.textContent).toBe('Saved'); // not "Undo" or "Dismiss"
+    vi.useRealTimers();
     expect(toast.classList.contains('a11y-snackbar--info')).toBe(true);
     expect(toast.textContent).toContain('Saved');
     expect(el.querySelector('.a11y-snackbar-region__bottom')!.contains(toast)).toBe(true);
   });
 
-  it('error type gets role=alert and aria-live=assertive', () => {
+  it('an error is announced assertively, as text even when it is markup', () => {
+    vi.useFakeTimers();
     const el = document.createElement('a11y-snackbar') as any;
     document.body.appendChild(el);
-    el.notify('Something broke', { type: 'error' });
+    el.notify(raw('Upload <b>failed</b>'), { type: 'error' });
 
-    const toast = el.querySelector('.a11y-snackbar')!;
-    expect(toast.getAttribute('role')).toBe('alert');
-    expect(toast.getAttribute('aria-live')).toBe('assertive');
+    expect(el.querySelector('.a11y-snackbar')!.hasAttribute('role')).toBe(false);
+    vi.advanceTimersByTime(100);
+    expect(document.querySelector('.a11y-live-announcer[role="alert"]')!.textContent).toBe('Upload failed');
+    vi.useRealTimers();
   });
 
   it('auto-dismisses after duration (default 3000ms)', () => {
@@ -245,9 +252,9 @@ describe('a11y-snackbar — teardown', () => {
     el.remove();
     await flushMicrotasks();
     expect(el.querySelector('.a11y-snackbar')).toBeNull();
-    expect(vi.getTimerCount()).toBe(0);
-    vi.advanceTimersByTime(20_000);
+    vi.advanceTimersByTime(20_000); // a dismiss timer left running would fire here
     expect(onDismissed).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0); // announce()'s own timers ran out too
 
     // Re-adding starts clean: nothing from before comes back, new toasts show.
     document.body.appendChild(el);
@@ -294,9 +301,12 @@ describe('a11y-snackbar — teardown', () => {
     el.notify('a', { actionText: 'Undo', onAction });
     el.notify('b');
     el.notify('c');
+    const onDismissed = vi.spyOn(el, '_onItemDismissed');
     el.dismissAll();
     expect(el.querySelector('.a11y-snackbar')).toBeNull();
-    expect(vi.getTimerCount()).toBe(0);
+    vi.advanceTimersByTime(20_000); // a dismiss timer left running would fire here
+    expect(onDismissed).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0); // announce()'s own timers ran out too
     expect(onAction).not.toHaveBeenCalled();
 
     el.notify('d');
@@ -447,8 +457,27 @@ describe('a11y-snackbar under an open modal', () => {
     notify('Saved'); // finds no region: creates one now
     const region = document.querySelector('a11y-snackbar')!;
     expect(region.hasAttribute('inert')).toBe(false);
-    expect(dialog.getAttribute('aria-owns')).toBe(region.id);
+    expect(dialog.getAttribute('aria-owns')!.split(' ')).toContain(region.id); // with announce()'s region
     release();
     expect(dialog.hasAttribute('aria-owns')).toBe(false);
+  });
+});
+
+describe('a11y-snackbar — authored inside a container', () => {
+  it('moves itself to <body> as one connect: its setup runs once, and it is still removed with its container', async () => {
+    const { SnackbarElement } = await import('./snackbar.element.js');
+    const { removeOverlaysWithin } = await import('../../core/overlay-registry.js');
+    const drain = vi.spyOn(SnackbarElement.prototype as unknown as { _drainQueue(): void }, '_drainQueue');
+    const host = document.body.appendChild(document.createElement('div'));
+    const region = document.createElement('a11y-snackbar') as InstanceType<typeof SnackbarElement>;
+    host.append(region);
+    expect(region.parentNode).toBe(document.body);
+    expect(drain).toHaveBeenCalledTimes(1);
+    region.notify('Saved');
+    expect(region.textContent).toContain('Saved');
+    removeOverlaysWithin(host);
+    expect(region.isConnected).toBe(false);
+    drain.mockRestore();
+    host.remove();
   });
 });

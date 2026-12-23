@@ -23,7 +23,6 @@ export class RadioGroupElement extends A11yWrapperElement implements ValueElemen
     return ['legend', 'aria-label', 'disabled'];
   }
 
-
   declare onChange?: (value: string) => void;
 
   getValue(): string {
@@ -45,7 +44,7 @@ export class RadioGroupElement extends A11yWrapperElement implements ValueElemen
   private _ariaLabel: string | null = null;
 
   private _fieldset(): HTMLFieldSetElement | null {
-    return this.querySelector('fieldset.a11y-radio-group');
+    return this.querySelector(':scope > fieldset.a11y-radio-group');
   }
 
   protected override _sync(): void {
@@ -70,6 +69,5 @@ export class RadioGroupElement extends A11yWrapperElement implements ValueElemen
       }),
     );
   }
-
 
 }

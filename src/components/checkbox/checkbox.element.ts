@@ -20,21 +20,17 @@ import type { ValueElement } from '../../core/value-element.js';
  * so there's nothing to keep in sync and no risk of an unrelated re-render
  * wiping out a user's live checked state. `indeterminate` (no HTML attribute
  * equivalent) and `onChange` are the two things this element adds.
- *
- * Every DOM write in `_sync()` goes through the guarded `dom-sync` helpers:
- * `setAttribute`/`classList.add`/`textContent =` all queue a mutation record
- * even when the value is unchanged, and `_sync()` itself runs inside a
- * `MutationObserver` callback watching this subtree — an unguarded write
- * would retrigger the observer forever.
  */
 export class CheckboxElement extends A11yWrapperElement implements ValueElement<boolean> {
   static get observedAttributes(): string[] {
     return ['label', 'indeterminate'];
   }
 
-
   /** Called with the input's current `checked` state on every native `change` event. */
   declare onChange?: (checked: boolean) => void;
+
+  /** The `indeterminate` attribute as last applied, per input: it's only written when it changes. */
+  private _appliedIndeterminate = new WeakMap<HTMLInputElement, boolean>();
 
   getValue(): boolean {
     return this._input()?.checked ?? false;
@@ -44,9 +40,6 @@ export class CheckboxElement extends A11yWrapperElement implements ValueElement<
     const input = this._input();
     if (input) input.checked = checked;
   }
-
-  /** The `indeterminate` attribute as last applied, per input: it's only written when it changes. */
-  private _appliedIndeterminate = new WeakMap<HTMLInputElement, boolean>();
 
   private _input(): HTMLInputElement | null {
     return this.querySelector('input[type="checkbox"]');

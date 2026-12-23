@@ -6,10 +6,7 @@ import { A11yElement } from '../../core/a11y-element.js';
  *
  * `<a11y-visually-hidden>Opens in a new tab</a11y-visually-hidden>`
  *
- * The old version nested an inner `<span>` purely so a template-directive
- * runtime (`data-i18n`/`data-pipe`) had something to target; with that
- * runtime dropped, the element's own light-DOM content — plain text or rich
- * markup the consumer already wrote — needs no wrapper at all.
+ * The element itself is hidden: its content, text or markup, needs no wrapper.
  */
 export class VisuallyHiddenElement extends A11yElement {
   protected override onBeforeRender(): void {

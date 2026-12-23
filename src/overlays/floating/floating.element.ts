@@ -1,11 +1,11 @@
 import { A11yBaseElement } from '../../core/a11y-base-element.js';
 import { FocusTrapHelper } from '../../core/focus-trap.js';
+import { tabbables } from '../../core/tabbable.js';
 import {
   emitOverlayClose,
   emitOverlayOpen,
   forgetPortalOrigin,
   recordPortalOrigin,
-  isInsideOverlayOpenedAfter,
   registerOpenOverlay,
   unregisterOpenOverlay,
 } from '../../core/overlay-registry.js';
@@ -13,7 +13,11 @@ import { getString } from '../../core/strings.js';
 import { whenTransitionDone } from '../../core/transition.js';
 import type { PassiveOverlayPosition } from '../core/a11y-passive-overlay-element.js';
 import { nextId } from '../../core/ids.js';
+import { bindOutsideDismiss } from '../../core/outside-dismiss.js';
 import { doc } from '../../core/safe-dom.js';
+import { AnchorBinding } from '../../core/anchor-binding.js';
+import { linkTrigger, removePopupAria } from './controls-link.js';
+import { bindScrollAway } from './scroll-away.js';
 
 export type FloatingPosition = PassiveOverlayPosition;
 
@@ -25,22 +29,6 @@ const DEFAULT_POSITION: FloatingPosition = 'bottom-right';
 const DEFAULT_SCROLL_THRESHOLD = 16;
 const TRIGGER_SELECTOR = '[data-floating-trigger]';
 
-/** Tag → `aria-haspopup` value for the overlays a trigger can control. */
-const HASPOPUP: Record<string, string> = {
-  'a11y-modal': 'dialog',
-  'a11y-drawer': 'dialog',
-  'a11y-emergency-dialog': 'dialog',
-  'a11y-dropdown': 'menu',
-  'a11y-context-menu': 'menu',
-};
-
-/** Removes what a trigger or launcher got for the popup it opened. */
-function removePopupAria(el: HTMLElement): void {
-  el.removeAttribute('aria-controls');
-  el.removeAttribute('aria-haspopup');
-  el.removeAttribute('aria-expanded');
-}
-
 /** A × button: its `aria-label` comes from `onStringsChange()`. */
 function closeButton(className: string, onClick: () => void): HTMLButtonElement {
   const btn = doc.createElement('button');
@@ -49,12 +37,6 @@ function closeButton(className: string, onClick: () => void): HTMLButtonElement 
   btn.textContent = '×';
   btn.addEventListener('click', onClick);
   return btn;
-}
-
-/** The parts of an overlay a trigger drives — typed structurally so this module doesn't import every overlay. */
-interface ControllableOverlay extends HTMLElement {
-  open: boolean;
-  anchorElement?: HTMLElement | null;
 }
 
 /**
@@ -113,14 +95,23 @@ export class FloatingElement extends A11yBaseElement {
 
   // Controls mode
   private _controlsEl: HTMLElement | null = null;
-  private _target: ControllableOverlay | null = null;
-  private _trigger: HTMLElement | null = null;
-  private _targetObserver: MutationObserver | null = null;
-  /** True when this element set the target's `anchorElement` (and must clear it on unbind). */
-  private _anchoredTarget = false;
-  private _onTriggerClick = (): void => {
-    if (this._target) this._target.open = !this._target.open;
-  };
+  /** The trigger and target wired together now, and how to undo it. */
+  private _link: { trigger: HTMLElement; target: HTMLElement; unlink: () => void } | null = null;
+  /**
+   * Follow the target and the trigger, whichever elements they currently are: a target rendered
+   * later or replaced under the same id, a trigger re-rendered inside this element. Each change
+   * re-runs `_syncControls()`, which rewires only when the pair changed.
+   */
+  private readonly _targetBinding = new AnchorBinding({
+    resolve: () => this.controlsElement,
+    bind: () => this._syncControls(),
+    unbind: () => this._syncControls(),
+  });
+  private readonly _triggerBinding = new AnchorBinding({
+    resolve: () => this._findTrigger(),
+    bind: () => this._syncControls(),
+    unbind: () => this._syncControls(),
+  });
 
   // Expandable mode
   private _launcher: HTMLElement | null = null;
@@ -129,13 +120,7 @@ export class FloatingElement extends A11yBaseElement {
   private _panelClose: HTMLButtonElement | null = null;
   private _isExpanded = false;
   private _focusTrap: FocusTrapHelper | null = null;
-  private _outsideClickTimer: ReturnType<typeof setTimeout> | null = null;
-  /** Whether the click going on started in an overlay opened from the panel (read in the capture phase). */
-  private _clickInLaterOverlay = false;
-  /** The `<html>` given the no-op click listener, kept to remove it from the same element. */
-  private _tapTargetRoot: HTMLElement | null = null;
-  /** Per instance: a shared function would be added once, and the first panel to collapse would remove it for all. */
-  private _noopClick = (): void => {};
+  private _unbindOutsideDismiss: (() => void) | null = null;
   private _cancelPanelHide: (() => void) | null = null;
   private _registryHandle = { close: (): void => this.collapse() };
   private _onLauncherClick = (): void => this.toggle();
@@ -146,8 +131,7 @@ export class FloatingElement extends A11yBaseElement {
   private _cancelDismissWait: (() => void) | null = null;
 
   // Hide on scroll
-  private _lastScrollY = 0;
-  private _scrollListening = false;
+  private _unbindScrollAway: (() => void) | null = null;
 
   get position(): FloatingPosition {
     const value = this.getAttribute('position') as FloatingPosition | null;
@@ -209,7 +193,7 @@ export class FloatingElement extends A11yBaseElement {
     if (this._isMovingSelf) return;
     this._stopDismissWait();
     this._collapseNow({ restoreFocus: false });
-    this._unbindControls();
+    this._stopFollowingControls();
     this._stopScrollListener();
     forgetPortalOrigin(this);
     this._removeStackIfEmpty();
@@ -303,7 +287,6 @@ export class FloatingElement extends A11yBaseElement {
     });
   }
 
-
   // --- placement & stacking ---
 
   private _moveToStack(): void {
@@ -358,65 +341,43 @@ export class FloatingElement extends A11yBaseElement {
 
   private _syncMode(): void {
     if (this._isExpandable) {
-      this._unbindControls();
+      this._stopFollowingControls();
       this._buildPanel();
     } else {
       this._teardownPanel();
       this._syncControls();
+      this._targetBinding.sync();
+      this._triggerBinding.sync();
     }
+  }
+
+  private _stopFollowingControls(): void {
+    this._targetBinding.release();
+    this._triggerBinding.release();
+    this._unbindControls();
   }
 
   // --- controls mode ---
 
   private _syncControls(): void {
-    const target = this.controlsElement as ControllableOverlay | null;
-    const trigger =
-      this.querySelector<HTMLElement>(TRIGGER_SELECTOR) ??
-      this.querySelector<HTMLElement>('button:not(.a11y-floating-dismiss), [role="button"]');
-    if (target === this._target && trigger === this._trigger) return;
+    const target = this.controlsElement;
+    const trigger = this._findTrigger();
+    if (target === this._link?.target && trigger === this._link?.trigger) return;
     this._unbindControls();
-    if (!target || !trigger) return;
-
-    this._target = target;
-    this._trigger = trigger;
-
-    const tag = target.tagName.toLowerCase();
-    // An anchored target without an anchor is anchored to the trigger, so it
-    // has a position and its outside-click check ignores the trigger.
-    if ('anchorElement' in target && !target.anchorElement) {
-      target.anchorElement = trigger;
-      this._anchoredTarget = true;
-    }
-    // A dropdown wires its own anchor as a toggling trigger — don't toggle twice.
-    if (tag === 'a11y-dropdown' && target.anchorElement === trigger) return;
-
-    if (!target.id) target.id = nextId('a11y-floating-target');
-    trigger.setAttribute('aria-controls', target.id);
-    const haspopup = HASPOPUP[tag] ?? (tag === 'a11y-popover' && target.hasAttribute('interactive') ? 'dialog' : null);
-    if (haspopup) trigger.setAttribute('aria-haspopup', haspopup);
-    this._syncTriggerExpanded();
-    trigger.addEventListener('click', this._onTriggerClick);
-
-    this._targetObserver = new MutationObserver(() => this._syncTriggerExpanded());
-    this._targetObserver.observe(target, { attributes: true, attributeFilter: ['open'] });
+    if (target && trigger) this._link = { trigger, target, unlink: linkTrigger(trigger, target) };
   }
 
-  private _syncTriggerExpanded(): void {
-    if (this._trigger && this._target) this._trigger.setAttribute('aria-expanded', String(this._target.hasAttribute('open')));
+  /** The button that toggles the target: one marked `data-floating-trigger`, else the first button that isn't ×. */
+  private _findTrigger(): HTMLElement | null {
+    return (
+      this.querySelector<HTMLElement>(TRIGGER_SELECTOR) ??
+      this.querySelector<HTMLElement>('button:not(.a11y-floating-dismiss), [role="button"]')
+    );
   }
 
   private _unbindControls(): void {
-    this._targetObserver?.disconnect();
-    this._targetObserver = null;
-    const trigger = this._trigger;
-    if (trigger) {
-      trigger.removeEventListener('click', this._onTriggerClick);
-      removePopupAria(trigger);
-    }
-    if (this._anchoredTarget && this._target) this._target.anchorElement = null;
-    this._anchoredTarget = false;
-    this._target = null;
-    this._trigger = null;
+    this._link?.unlink();
+    this._link = null;
   }
 
   // --- expandable mode ---
@@ -526,17 +487,12 @@ export class FloatingElement extends A11yBaseElement {
     }
     this._focusPanel();
 
-    // Deferred so the click that expanded the panel doesn't collapse it.
-    this._outsideClickTimer = setTimeout(() => {
-      this._outsideClickTimer = null;
-      doc.addEventListener('click', this._onClickCapture, true);
-      doc.addEventListener('click', this._onOutsideClick);
-    }, 0);
-    // WebKit with a touch screen (iOS Safari, Linux WebKit) fires no `click` for a tap
-    // unless the element tapped or one of its parents has a click listener: one on
-    // `document` doesn't count. On <html>, not <body>: a tap below a short <body> lands on <html>.
-    this._tapTargetRoot = doc.documentElement;
-    this._tapTargetRoot.addEventListener('click', this._noopClick);
+    // A click in an overlay opened from the panel (a dropdown, a popover: they live on `<body>`) isn't outside it.
+    this._unbindOutsideDismiss = bindOutsideDismiss({
+      owner: this._registryHandle,
+      isInside: (_path, target) => this.contains(target),
+      onOutside: () => this.collapse(),
+    });
 
     registerOpenOverlay(this._registryHandle);
     emitOverlayOpen('a11y-floating', { element: this });
@@ -553,13 +509,8 @@ export class FloatingElement extends A11yBaseElement {
     this._focusTrap?.deactivate();
     this._focusTrap = null;
     doc.removeEventListener('keydown', this._onKeyDown);
-    if (this._outsideClickTimer) clearTimeout(this._outsideClickTimer);
-    this._outsideClickTimer = null;
-    doc.removeEventListener('click', this._onClickCapture, true);
-    doc.removeEventListener('click', this._onOutsideClick);
-    this._clickInLaterOverlay = false;
-    this._tapTargetRoot?.removeEventListener('click', this._noopClick);
-    this._tapTargetRoot = null;
+    this._unbindOutsideDismiss?.();
+    this._unbindOutsideDismiss = null;
 
     this._launcher?.setAttribute('aria-expanded', 'false');
     if (restoreFocus && hadFocus) this._launcher?.focus();
@@ -585,10 +536,7 @@ export class FloatingElement extends A11yBaseElement {
   /** First focusable content in the panel (its × last resort), else the panel itself. */
   private _focusPanel(): void {
     const panel = this._panel!;
-    const focusable = Array.from(
-      panel.querySelectorAll<HTMLElement>('a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'),
-    );
-    const target = focusable.find((el) => el !== this._panelClose) ?? this._panelClose;
+    const target = tabbables(panel).find((el) => el !== this._panelClose) ?? this._panelClose;
     if (target) {
       target.focus();
       return;
@@ -602,26 +550,6 @@ export class FloatingElement extends A11yBaseElement {
     const active = doc.activeElement;
     if (active && active !== doc.body && !this.contains(active)) return; // Escape meant for something else
     this.collapse();
-  };
-
-  /**
-   * Capture phase, before the click's own handlers: a menu item's handler
-   * closes its dropdown, after which the dropdown no longer counts as opened
-   * from the panel.
-   */
-  private _onClickCapture = (e: MouseEvent): void => {
-    this._clickInLaterOverlay = isInsideOverlayOpenedAfter(this._registryHandle, e.target as Node);
-  };
-
-  /**
-   * Bubble phase, so a click whose propagation the page stops doesn't collapse
-   * the panel. A click in an overlay opened from the panel (a dropdown, a
-   * popover: they live on `<body>`) isn't outside it.
-   */
-  private _onOutsideClick = (e: MouseEvent): void => {
-    const inLaterOverlay = this._clickInLaterOverlay;
-    this._clickInLaterOverlay = false;
-    if (!inLaterOverlay && !this.contains(e.target as Node)) this.collapse();
   };
 
   // --- dismiss ---
@@ -663,29 +591,16 @@ export class FloatingElement extends A11yBaseElement {
   // --- hide on scroll ---
 
   private _syncScrollListener(): void {
-    if (this.boolAttr('hide-on-scroll')) {
-      if (this._scrollListening) return;
-      this._lastScrollY = window.scrollY;
-      window.addEventListener('scroll', this._onScroll, { passive: true });
-      this._scrollListening = true;
-    } else {
-      this._stopScrollListener();
-    }
+    if (!this.boolAttr('hide-on-scroll')) this._stopScrollListener();
+    else
+      this._unbindScrollAway ??= bindScrollAway(this, {
+        threshold: () => this.numberAttr('scroll-threshold', DEFAULT_SCROLL_THRESHOLD),
+        keepShown: () => this._isExpanded || this.contains(doc.activeElement),
+      });
   }
 
   private _stopScrollListener(): void {
-    if (!this._scrollListening) return;
-    window.removeEventListener('scroll', this._onScroll);
-    this._scrollListening = false;
-    this.classList.remove('a11y-floating--scrolled-away');
+    this._unbindScrollAway?.();
+    this._unbindScrollAway = null;
   }
-
-  private _onScroll = (): void => {
-    const y = window.scrollY;
-    const delta = y - this._lastScrollY;
-    if (Math.abs(delta) < this.numberAttr('scroll-threshold', DEFAULT_SCROLL_THRESHOLD)) return;
-    this._lastScrollY = y;
-    const away = delta > 0 && y > 0 && !this._isExpanded && !this.contains(doc.activeElement);
-    this.classList.toggle('a11y-floating--scrolled-away', away);
-  };
 }

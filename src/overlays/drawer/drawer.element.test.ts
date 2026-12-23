@@ -17,6 +17,13 @@ function mount(): HTMLElement & { open: boolean } {
 const shown = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
 describe('a11y-drawer', () => {
+  it('is a dialog, even with an alert attribute (only <a11y-modal> reads it)', () => {
+    const el = mount();
+    el.setAttribute('alert', '');
+    el.open = true;
+    expect(document.querySelector('.a11y-drawer-wrapper')!.getAttribute('role')).toBe('dialog');
+  });
+
   it('defaults to the right edge', () => {
     const el = mount();
     el.open = true;
@@ -67,4 +74,3 @@ describe('a11y-drawer — edge changed while open', () => {
     expect(wrapper.classList.contains('a11y-drawer-wrapper--right')).toBe(false);
   });
 });
-

@@ -2,12 +2,15 @@ a11y-radio-group {
   display: contents;
 }
 
-/* The fieldset is itself the flex column laying out legend + options — no
-   separate .a11y-radio-group__options wrapper needed since the consumer already
-   authors their own option markup directly as children. */
+/* The fieldset is itself the flex container laying out the options (a column by
+   default; a row with --a11y-radio-group-direction: row). No separate
+   .a11y-radio-group__options wrapper is needed since the consumer already
+   authors their own option markup directly as children. The rendered legend is
+   not a flex item, so it stays above the options in either direction. */
 .a11y-radio-group {
   display: flex;
-  flex-direction: column;
+  flex-direction: var(--a11y-radio-group-direction, column);
+  flex-wrap: var(--a11y-radio-group-wrap, nowrap);
   gap: var(--a11y-radio-group-options-gap, 0.5rem);
   border: none;
   padding: 0;

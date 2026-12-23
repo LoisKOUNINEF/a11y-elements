@@ -7,11 +7,8 @@ import { nextId } from '../../core/ids.js';
 /**
  * A progress bar. `<a11y-progress value="50" max="100" label="Uploading…"></a11y-progress>`
  *
- * The old version rendered a real `<label>` wrapping the `<progress>`, relying
- * on HTML's implicit label-wraps-control naming. A custom element can't
- * itself *be* a `<label>`, so the same accessible-name relationship is
- * expressed explicitly instead, via `aria-labelledby` pointing at the visible
- * label text — an equally robust, arguably more explicit equivalent.
+ * The `<progress>` is named by the visible label text, through
+ * `aria-labelledby`.
  */
 export class ProgressElement extends A11yElement {
   static get observedAttributes(): string[] {

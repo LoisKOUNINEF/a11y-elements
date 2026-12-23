@@ -1,5 +1,7 @@
 import { A11yWrapperElement } from './a11y-wrapper-element.js';
-import { call } from './safe-dom.js';
+import { syncState } from './custom-state.js';
+import { prop } from './safe-dom.js';
+import { GENERATED_ATTR } from './wrapper-parts.js';
 import {
   bindField,
   type FieldBinding,
@@ -28,8 +30,32 @@ const MESSAGE_ATTRIBUTES: Record<string, FieldConstraint> = {
 
 const STATES = ['touched', 'dirty', 'user-invalid'] as const;
 
-/** Every field element: a part belongs to the closest one of these. */
-const FIELD_TAGS = 'a11y-input, a11y-textarea, a11y-file-input';
+/**
+ * Marks the prototype of every field element class, a consumer's own subclasses included.
+ * `Symbol.for`, so two copies of the library recognise each other's fields.
+ */
+const FIELD_MARK = Symbol.for('a11y-elements/field');
+
+/** The library's own field tags: they count as fields even before their bundle has loaded. */
+const LIBRARY_FIELD_TAGS = ['a11y-input', 'a11y-textarea', 'a11y-file-input'];
+
+/**
+ * The closest field element around `el` (itself excluded): a part belongs to it. An upgraded
+ * field carries the mark itself, whichever registry defined it (a scoped one included). One not
+ * upgraded yet is told by its tag's class in the global registry (during `define()`, the outer
+ * field upgrades first), else by being one of the library's tags (its bundle may load later; a
+ * field of your own isn't known until it's defined). Through `prop()`: an ancestor can be a
+ * `<form>`, whose controls shadow its properties (a symbol can't be shadowed).
+ */
+function closestField(el: Element): Element | null {
+  for (let node = prop(el, 'parentElement'); node; node = prop(node, 'parentElement')) {
+    if (FIELD_MARK in node) return node;
+    const name = prop(node, 'localName');
+    const ctor = customElements.get(name);
+    if (ctor ? FIELD_MARK in ctor.prototype : LIBRARY_FIELD_TAGS.includes(name)) return node;
+  }
+  return null;
+}
 
 /**
  * Base for text fields (`<a11y-input>`, `<a11y-textarea>`): wraps a real,
@@ -62,9 +88,9 @@ const FIELD_TAGS = 'a11y-input, a11y-textarea, a11y-file-input';
  * Both are feature-detected; where unsupported, style `[aria-invalid="true"]`
  * on the control instead.
  *
- * `V` is the value type of `getValue()`/`setValue()`/`onChange`/`onInput` —
- * the control's `value` string by default; a subclass with another value
- * (e.g. `File[]`) overrides `readValue()`/`writeValue()`.
+ * `V` is the value type of `getValue()`/`setValue()`/`onChange`/`onInput`:
+ * the control's `value` string by default. A subclass with another `V`
+ * (e.g. `File[]`) must override `readValue()`/`writeValue()`.
  */
 export abstract class A11yFieldElement<V = string> extends A11yWrapperElement implements ValueElement<V> {
   static formAssociated = true;
@@ -112,12 +138,12 @@ export abstract class A11yFieldElement<V = string> extends A11yWrapperElement im
     this._binding?.validate();
   }
 
-  /** Reads the value from the control (`null` before there is one). */
+  /** Reads the value from the control (`null` before there is one). The default is the control's `value` string: override it for any other `V`. */
   protected readValue(control: FieldControl | null): V {
     return (control?.value ?? '') as V;
   }
 
-  /** Writes the value into the control. */
+  /** Writes the value into the control. The default writes a string `value`: override it for any other `V`. */
   protected writeValue(control: FieldControl, value: V): void {
     control.value = value as string;
   }
@@ -213,8 +239,7 @@ export abstract class A11yFieldElement<V = string> extends A11yWrapperElement im
   private _parts(tag: string): HTMLElement[] {
     return [...this.querySelectorAll<HTMLElement>(tag)].filter(
       // Markup a subclass generates (e.g. `<a11y-file-input>`'s browse `<label>`) is never a part.
-      // The parent can be a <form>, whose controls shadow `closest`.
-      (el) => !!el.parentElement && call(el.parentElement, 'closest', FIELD_TAGS) === this && !el.closest('[data-a11y-generated]'),
+      (el) => closestField(el) === this && !el.closest(`[${GENERATED_ATTR}]`),
     );
   }
 
@@ -302,13 +327,7 @@ export abstract class A11yFieldElement<V = string> extends A11yWrapperElement im
   private _clearMirror(): void {
     const { internals } = this;
     if (typeof internals.setValidity === 'function') internals.setValidity({});
-    for (const name of STATES) {
-      try {
-        internals.states?.delete(name);
-      } catch {
-        // Older Chromium only accepted `--dashed` state names.
-      }
-    }
+    for (const name of STATES) syncState(internals, name, false);
   }
 
   private _mirror(control: FieldControl, state: FieldState): void {
@@ -317,17 +336,8 @@ export abstract class A11yFieldElement<V = string> extends A11yWrapperElement im
       if (state.valid) internals.setValidity({});
       else internals.setValidity(validityFlags(control.validity), state.message || control.validationMessage || ' ', control);
     }
-    const states = internals.states;
-    if (!states) return;
     const on = { touched: state.touched, dirty: state.dirty, 'user-invalid': state.showError };
-    for (const name of STATES) {
-      try {
-        if (on[name]) states.add(name);
-        else states.delete(name);
-      } catch {
-        // Older Chromium only accepted `--dashed` state names.
-      }
-    }
+    for (const name of STATES) syncState(internals, name, on[name]);
   }
 
   protected override onStringsChange(): void {
@@ -335,6 +345,8 @@ export abstract class A11yFieldElement<V = string> extends A11yWrapperElement im
     if (control && this._binding) this._binding.sync(this._fieldParts(control));
   }
 }
+
+(A11yFieldElement.prototype as unknown as Record<symbol, boolean>)[FIELD_MARK] = true;
 
 function validityFlags(validity: ValidityState): ValidityStateFlags {
   const flags: ValidityStateFlags = {};

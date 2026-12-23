@@ -127,12 +127,48 @@ test.describe('snackbar', () => {
 
   test('a notification banner gives focus back the same way', async ({ page }) => {
     await setUp(page, '<a11y-notification-banner id="b"></a11y-notification-banner><input id="elsewhere" aria-label="Elsewhere">');
-    await page.evaluate(() => (document.getElementById('b') as HTMLElement & { show(m: string, o?: object): void }).show('Update ready', { actionText: 'Later' }));
+    await page.evaluate(() => (document.getElementById('b') as HTMLElement & { notify(m: string, o?: object): void }).notify('Update ready', { actionText: 'Later' }));
     const elsewhere = page.getByRole('textbox', { name: 'Elsewhere' });
     await elsewhere.focus();
     await page.getByRole('button', { name: 'Later' }).focus();
     await page.keyboard.press('Enter');
     await expect(page.getByText('Update ready')).toHaveCount(0);
     await expect(elsewhere).toBeFocused();
+  });
+});
+
+test.describe('notices and the blocking loader are read through announce()', () => {
+  test("only announce()'s regions are live; each message is in them once, without its buttons", async ({ page }) => {
+    await setUp(page, '<a11y-snackbar></a11y-snackbar><a11y-notification-banner id="b"></a11y-notification-banner><a11y-blocking-loader id="l" message="Saving"></a11y-blocking-loader>');
+    await page.evaluate(() => {
+      (document.querySelector('a11y-snackbar') as HTMLElement & { notify(m: string, o?: object): void }).notify('Upload failed', { type: 'error', actionText: 'Retry' });
+      (document.getElementById('b') as HTMLElement & { notify(m: string): void }).notify('Draft saved');
+    });
+    await expect(page.locator('.a11y-live-announcer[role="alert"]')).toHaveText('Upload failed');
+    await expect(page.locator('.a11y-live-announcer[role="status"]')).toHaveText('Draft saved');
+    await page.evaluate(() => ((document.getElementById('l') as HTMLElement & { open: boolean }).open = true));
+    await expect(page.locator('.a11y-live-announcer[role="alert"]')).toHaveText('Saving');
+
+    const live = await page.evaluate(() =>
+      Array.from(document.querySelectorAll('[role="alert"], [role="status"], [aria-live]'))
+        .filter((el) => !el.closest('[aria-hidden="true"]'))
+        .map((el) => el.className),
+    );
+    expect(live.length).toBeGreaterThan(0);
+    for (const className of live) expect(className).toContain('a11y-live-announcer');
+  });
+
+  test("the banner's × stays inside the viewport", async ({ page }) => {
+    await setUp(page, '<a11y-notification-banner id="b"></a11y-notification-banner>');
+    await page.evaluate(() => (document.getElementById('b') as HTMLElement & { notify(m: string): void }).notify('Payment declined'));
+    const { viewport, bannerRight, closeRight } = await page.evaluate(() => ({
+      viewport: document.documentElement.clientWidth,
+      bannerRight: document.querySelector('.a11y-notification-banner')!.getBoundingClientRect().right,
+      closeRight: document.querySelector('.a11y-notification-banner__close')!.getBoundingClientRect().right,
+    }));
+    expect(bannerRight).toBeLessThanOrEqual(viewport);
+    expect(closeRight).toBeLessThanOrEqual(viewport);
+    await page.locator('.a11y-notification-banner__close').click(); // a real click reaches it
+    await expect(page.locator('.a11y-notification-banner')).toHaveCount(0);
   });
 });

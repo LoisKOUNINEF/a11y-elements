@@ -1,6 +1,7 @@
 import { A11yPassiveOverlayElement, type PassiveOverlayItem } from './a11y-passive-overlay-element.js';
+import { announce } from '../../core/announce.js';
 import { getString } from '../../core/strings.js';
-import { h } from '../../core/dom.js';
+import { h, type Content } from '../../core/dom.js';
 import { doc } from '../../core/safe-dom.js';
 
 export type NoticeType = 'info' | 'success' | 'error' | 'warning';
@@ -31,7 +32,15 @@ export abstract class A11yNoticeRegionElement<TItem extends NoticeItem = NoticeI
 
   /** The BEM block of an item, e.g. `a11y-snackbar`. */
   protected abstract readonly block: string;
-  /** Whether an item is read as a whole (`aria-atomic`) when it appears. */
+
+  /** Queues a notice from `notify()`'s arguments. A `maxStack` option sets the region's limit, for later notices too. */
+  protected enqueueNotice(message: Content, { maxStack, ...item }: Omit<TItem, 'message'> & { maxStack?: number }): void {
+    if (maxStack) this.setMaxStack(maxStack);
+    this.enqueue({ ...item, message } as TItem);
+  }
+  protected override readonly liveRegion = false;
+
+  /** @deprecated No effect since 1.7.0: an item's message is announced through `announce()`, without its buttons. Removed in 2.0. */
   protected readonly atomic: boolean = false;
 
   private _active: ActiveNotice[] = [];
@@ -97,13 +106,13 @@ export abstract class A11yNoticeRegionElement<TItem extends NoticeItem = NoticeI
     const type = item.type ?? 'info';
     const el = doc.createElement('div');
     el.className = `${block} ${block}--${type}`;
-    el.setAttribute('role', type === 'error' ? 'alert' : 'status');
-    el.setAttribute('aria-live', type === 'error' ? 'assertive' : 'polite');
-    if (this.atomic) el.setAttribute('aria-atomic', 'true');
     const action = item.actionText ? h('button', { type: 'button', class: `${block}__action` }, item.actionText) : null;
     const close = h('button', { type: 'button', class: `${block}__close`, 'aria-label': this.dismissLabel }, '×');
-    this._arrange(el, h('span', { class: `${block}__message` }, item.message), action, close);
+    const message = h('span', { class: `${block}__message` }, item.message);
+    this._arrange(el, message, action, close);
     this._containerFor(item).appendChild(el);
+    // The item is no live region: only its message is read, once, never its buttons.
+    announce(message.textContent ?? '', { politeness: type === 'error' ? 'assertive' : 'polite' });
 
     const entry: ActiveNotice = { el, item, cancelAutoDismiss: () => {} };
     this._active.push(entry);

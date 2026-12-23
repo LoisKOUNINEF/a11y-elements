@@ -85,3 +85,39 @@ describe('A11yBaseElement', () => {
     expect(el.stringChanges).toBe(1);
   });
 });
+
+class ParseProbe extends A11yBaseElement {
+  ran = 0;
+  override connectedCallback(): void {
+    super.connectedCallback();
+    this.afterParse(() => this.ran++);
+  }
+}
+customElements.define('test-a11y-parse-probe', ParseProbe);
+
+describe('A11yBaseElement — afterParse()', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('waits for DOMContentLoaded while the document is loading', () => {
+    vi.spyOn(Document.prototype, 'readyState', 'get').mockReturnValue('loading'); // `doc` reads the prototype's getter
+    const el = document.body.appendChild(new ParseProbe());
+    expect(el.ran).toBe(0);
+    document.dispatchEvent(new Event('DOMContentLoaded'));
+    expect(el.ran).toBe(1);
+    el.remove();
+  });
+
+  it('drops the callback of an element removed before the document is parsed', () => {
+    vi.spyOn(Document.prototype, 'readyState', 'get').mockReturnValue('loading'); // `doc` reads the prototype's getter
+    const el = document.body.appendChild(new ParseProbe());
+    el.remove();
+    document.dispatchEvent(new Event('DOMContentLoaded'));
+    expect(el.ran).toBe(0);
+  });
+
+  it('runs now once the document is parsed', () => {
+    const el = document.body.appendChild(new ParseProbe());
+    expect(el.ran).toBe(1);
+    el.remove();
+  });
+});

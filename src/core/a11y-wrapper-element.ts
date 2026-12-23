@@ -27,26 +27,37 @@ import { A11yBaseElement } from './a11y-base-element.js';
  */
 export abstract class A11yWrapperElement extends A11yBaseElement {
   private _observer: MutationObserver | null = null;
-  /** Nodes already given their listeners since the last connect — see `wireOnce()`. */
-  private _wiredNodes = new WeakSet<Node>();
+  /** The keys each node was already wired under since the last connect — see `wireOnce()`. */
+  private _wiredNodes = new WeakMap<Node, Set<string>>();
+  /** Host attributes `attributeChangedCallback` handled since the observer last ran: their records need no sync. */
+  private _handledAttrs = new Set<string>();
 
   override connectedCallback(): void {
     super.connectedCallback();
     this._sync();
-    this._observer = new MutationObserver(() => this._sync());
+    this._observer = new MutationObserver((records) => {
+      // A host attribute change this class's `attributeChangedCallback` already synced needs no second
+      // sync. One a subclass's override handled without calling `super` still syncs here.
+      const handled = this._handledAttrs;
+      const needed = records.some((r) => r.target !== this || r.type !== 'attributes' || !handled.has(r.attributeName!));
+      handled.clear();
+      if (needed) this._sync();
+    });
     this._observer.observe(this, this.observerInit());
   }
 
   override disconnectedCallback(): void {
-    this._observer?.disconnect();
+    this._observer?.disconnect(); // drops its pending records…
     this._observer = null;
+    this._handledAttrs.clear(); // …so what they would have skipped too
     super.disconnectedCallback(); // removes every `listen()` listener…
-    this._wiredNodes = new WeakSet(); // …so the next connect must wire them again
+    this._wiredNodes = new WeakMap(); // …so the next connect must wire them again
   }
 
-  override attributeChangedCallback(_name: string, oldValue: string | null, newValue: string | null): void {
-    if (oldValue === newValue || !this._connected) return;
-    this._sync();
+  override attributeChangedCallback(name: string, oldValue: string | null, newValue: string | null): void {
+    if (!this._connected) return;
+    this._handledAttrs.add(name);
+    if (oldValue !== newValue) this._sync();
   }
 
   /**
@@ -55,10 +66,14 @@ export abstract class A11yWrapperElement extends A11yBaseElement {
    * idempotent — but those listeners (added via `listen()`) are all removed
    * on disconnect, so the "already wired" memory must reset with them, or a
    * reparented element (disconnect + connect) would silently stop firing.
+   *
+   * `key` tells apart independent wirings of the same node, such as a base
+   * class's and a subclass's listeners on the host: each runs once.
    */
-  protected wireOnce(node: Node, wire: () => void): void {
-    if (this._wiredNodes.has(node)) return;
-    this._wiredNodes.add(node);
+  protected wireOnce(node: Node, wire: () => void, key = ''): void {
+    const keys = this._wiredNodes.get(node) ?? new Set<string>();
+    if (keys.has(key)) return;
+    this._wiredNodes.set(node, keys.add(key));
     wire();
   }
 

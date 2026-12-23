@@ -37,5 +37,5 @@ a11y-checkbox-group {
 /* Separates the generated "Select all" checkbox from the options it controls. */
 .a11y-checkbox-group__select-all {
   padding-bottom: var(--a11y-checkbox-group-select-all-padding-bottom, 0.5rem);
-  border-bottom: var(--a11y-checkbox-group-select-all-border, 1px solid #e5e7eb);
+  border-bottom: var(--a11y-checkbox-group-select-all-border, 1px solid var(--a11y-color-border, #d1d5db));
 }

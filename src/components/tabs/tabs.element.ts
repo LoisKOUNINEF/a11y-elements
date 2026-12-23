@@ -1,13 +1,8 @@
 import { A11yWrapperElement } from '../../core/a11y-wrapper-element.js';
 import { syncAttr, syncClass } from '../../core/dom-sync.js';
 import { nextId } from '../../core/ids.js';
+import { canTakeFocus, isUnavailable, rovingTarget, type Orientation } from '../../core/roving.js';
 import { call, doc } from '../../core/safe-dom.js';
-
-type Orientation = 'horizontal' | 'vertical';
-
-function isDisabled(tab: HTMLElement): boolean {
-  return tab.hasAttribute('disabled') || tab.getAttribute('aria-disabled') === 'true';
-}
 
 /** The element `hash` (`#id`, possibly percent-encoded) points to, if any. */
 function hashTarget(hash: string): HTMLElement | null {
@@ -30,8 +25,10 @@ function hashTarget(hash: string): HTMLElement | null {
  * - Only the selected tab is in the Tab order (roving `tabindex`), the other
  *   panels are `hidden`. Arrow keys (Left/Right, or Up/Down when
  *   `orientation="vertical"`, mirrored in right-to-left text) move focus and
- *   selection, Home/End jump to the first/last tab. Disabled tabs
- *   (`disabled` or `aria-disabled="true"`) are skipped.
+ *   selection, Home/End jump to the first/last tab. A natively disabled
+ *   tab (`<button disabled>`) is skipped; one with `aria-disabled="true"`
+ *   (or a `disabled` attribute on a non-control) gets focus, so it can be
+ *   found, but is never selected.
  * - A same-page link (`<a href="#id">`, a plain one or an `<a11y-anchor>`)
  *   whose target sits in a hidden panel selects that panel first, so the jump
  *   lands on a visible element. Same for `hashchange`, and for the page's
@@ -75,7 +72,7 @@ export class TabsElement extends A11yWrapperElement {
   /** Selects the tab named `name` (its `data-tab`). Ignores unknown and disabled tabs. */
   select(name: string): void {
     const tab = this._tabs().find((t) => t.dataset.tab === name);
-    if (tab && !isDisabled(tab)) this.setAttribute('selected', name);
+    if (tab && !isUnavailable(tab)) this.setAttribute('selected', name);
   }
 
   /** Selects the panel containing `target`, if it is one of this element's panels. Returns whether it did. */
@@ -123,8 +120,8 @@ export class TabsElement extends A11yWrapperElement {
   private _current(): HTMLElement | undefined {
     const tabs = this._tabs();
     const name = this.getAttribute('selected');
-    const named = tabs.find((t) => t.dataset.tab === name && !isDisabled(t));
-    return named ?? tabs.find((t) => !isDisabled(t));
+    const named = tabs.find((t) => t.dataset.tab === name && !isUnavailable(t));
+    return named ?? tabs.find((t) => !isUnavailable(t));
   }
 
   protected override _sync(): void {
@@ -165,20 +162,20 @@ export class TabsElement extends A11yWrapperElement {
         this.listen(tab, 'click', () => {
           // Read now, not when wired: a framework may reuse this button for another tab.
           const name = tab.dataset.tab;
-          if (name && !isDisabled(tab)) this._choose(name);
+          if (name && !isUnavailable(tab)) this._choose(name);
         }),
       );
     }
 
     this.wireOnce(list, () => this.listen(list, 'keydown', (e) => this._onKeydown(e as KeyboardEvent)));
-    this.wireOnce(document, () => {
+    this.wireOnce(this, () => {
       // Capture phase: runs before the link's own handler (or the browser's jump) looks for the target.
-      this.listen(document, 'click', (e) => this._onLinkClick(e), true);
+      this.listen(doc, 'click', (e) => this._onLinkClick(e), true);
       this.listen(window, 'hashchange', () => {
         const target = hashTarget(location.hash);
         if (target) this.reveal(target);
       });
-    });
+    }, 'page');
 
     this._revealPendingHash();
   }
@@ -210,24 +207,16 @@ export class TabsElement extends A11yWrapperElement {
   }
 
   private _onKeydown(e: KeyboardEvent): void {
-    const tabs = this._tabs().filter((t) => !isDisabled(t));
-    const index = tabs.indexOf(e.target as HTMLElement);
-    if (index === -1) return;
-
-    const vertical = this._orientation() === 'vertical';
-    const rtl = !vertical && getComputedStyle(this).direction === 'rtl';
-    const prevKey = vertical ? 'ArrowUp' : rtl ? 'ArrowRight' : 'ArrowLeft';
-    const nextKey = vertical ? 'ArrowDown' : rtl ? 'ArrowLeft' : 'ArrowRight';
-
-    let next: HTMLElement | undefined;
-    if (e.key === prevKey) next = tabs[(index - 1 + tabs.length) % tabs.length];
-    else if (e.key === nextKey) next = tabs[(index + 1) % tabs.length];
-    else if (e.key === 'Home') next = tabs[0];
-    else if (e.key === 'End') next = tabs[tabs.length - 1];
+    // An aria-disabled tab is reached (so it can be found) but never selected.
+    const tabs = this._tabs().filter(canTakeFocus);
+    if (!tabs.includes(e.target as HTMLElement)) return;
+    const orientation = this._orientation();
+    const rtl = orientation === 'horizontal' && getComputedStyle(this).direction === 'rtl';
+    const next = rovingTarget(tabs, e.target as HTMLElement, e.key, { orientation, rtl });
     if (!next) return;
 
     e.preventDefault();
-    if (next.dataset.tab) this._choose(next.dataset.tab);
+    if (next.dataset.tab && !isUnavailable(next)) this._choose(next.dataset.tab);
     next.focus();
   }
 

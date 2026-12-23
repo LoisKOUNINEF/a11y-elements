@@ -14,6 +14,16 @@ function mount(): HTMLElement & { open: boolean } {
 }
 
 describe('a11y-emergency-dialog', () => {
+  it('is an alertdialog, described by its dialog-description', () => {
+    const el = mount();
+    el.insertAdjacentHTML('beforeend', '<p id="expiry">You will be signed out in 2 minutes.</p>');
+    el.setAttribute('dialog-description', 'expiry');
+    el.open = true;
+    const wrapper = document.querySelector('.a11y-emergency-dialog-wrapper')!;
+    expect(wrapper.getAttribute('role')).toBe('alertdialog');
+    expect(wrapper.getAttribute('aria-describedby')).toBe('expiry');
+  });
+
   it('renders no close button', () => {
     const el = mount();
     el.open = true;

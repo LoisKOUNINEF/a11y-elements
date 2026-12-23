@@ -31,3 +31,10 @@
   --a11y-spinner-size: var(--a11y-spinner-size-xl, 4rem);
   --a11y-spinner-thickness: var(--a11y-spinner-thickness-xl, 5px);
 }
+
+@media (prefers-reduced-motion: reduce) {
+  /* Still turning, so it still reads as "loading", but 4× slower. */
+  .a11y-spinner__ring {
+    animation-duration: calc(var(--a11y-spinner-duration, 1s) * 4);
+  }
+}

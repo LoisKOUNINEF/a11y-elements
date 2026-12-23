@@ -253,3 +253,40 @@ describe('a11y-checkbox-group', () => {
     expect(fieldset.getAttribute('aria-label')).toBe('Second');
   });
 });
+
+describe('a11y-checkbox-group — nested in another group', () => {
+  it("each group keeps its own fieldset and legend; the outer one never takes the inner one's", async () => {
+    document.body.innerHTML = `
+      <a11y-checkbox-group id="outer" aria-label="Toppings">
+        <label><input type="checkbox" value="cheese"> Cheese</label>
+        <a11y-checkbox-group id="inner" legend="Sauces">
+          <label><input type="checkbox" value="tomato"> Tomato</label>
+        </a11y-checkbox-group>
+      </a11y-checkbox-group>`;
+    await Promise.resolve();
+    document.getElementById('outer')!.setAttribute('aria-label', 'Pizza toppings'); // a re-sync of the outer group
+    await Promise.resolve();
+    const inner = document.getElementById('inner')!;
+    const outer = document.getElementById('outer')!;
+    expect(inner.querySelector('legend')?.textContent).toBe('Sauces');
+    expect(outer.querySelector(':scope > fieldset')!.getAttribute('aria-label')).toBe('Pizza toppings');
+    expect(inner.querySelector(':scope > fieldset')!.contains(inner.querySelector('legend'))).toBe(true);
+  });
+
+  it('an outer group rendered around an already set-up inner group gets its own fieldset', async () => {
+    const inner = document.createElement('a11y-checkbox-group');
+    inner.setAttribute('legend', 'Sauces');
+    inner.innerHTML = '<label><input type="checkbox" value="tomato"> Tomato</label>';
+    document.body.append(inner); // sets up its fieldset first
+    const outer = document.createElement('a11y-checkbox-group');
+    outer.setAttribute('legend', 'Toppings');
+    outer.innerHTML = '<label><input type="checkbox" value="cheese"> Cheese</label>';
+    outer.append(inner);
+    document.body.append(outer);
+    await Promise.resolve();
+    const outerFieldset = outer.querySelector(':scope > fieldset')!;
+    expect(outerFieldset).not.toBeNull();
+    expect(outerFieldset.querySelector(':scope > legend')?.textContent).toBe('Toppings');
+    expect(inner.querySelector(':scope > fieldset > legend')?.textContent).toBe('Sauces');
+  });
+});

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 /** Loads the page with every element defined, then puts `html` in `<body>`. */
 async function setUp(page: Page, html: string): Promise<void> {
@@ -47,12 +47,13 @@ test.describe('anchor', () => {
     await expect.poll(() => hash(page)).toBe('');
   });
 
-  test('Space activates the link too', async ({ page }) => {
+  test('Space does not follow the link, as on any link', async ({ page }) => {
     await setUp(page, PAGE);
-    await page.getByRole('link', { name: 'Jump to details' }).focus();
+    const link = page.getByRole('link', { name: 'Jump to details' });
+    await link.focus();
     await page.keyboard.press('Space');
-    await expect(page.locator('#details')).toBeFocused();
-    await expect(page.locator('#details')).toBeInViewport();
+    await expect(link).toBeFocused();
+    expect(await hash(page)).toBe('');
   });
 
   test("the target's own tabindex is put back once it loses focus", async ({ page }) => {
@@ -91,4 +92,97 @@ test.describe('anchor', () => {
     await expect(link).toBeVisible();
     await expect(link).toHaveAttribute('rel', 'external noopener noreferrer');
   });
+});
+
+test.describe('anchor: the new-tab name', () => {
+  /**
+   * The engine's own accessible name, from Chromium's accessibility tree. Playwright's
+   * `getByRole({ name })` uses its own computation instead.
+   */
+  async function axName(page: Page, link: Locator): Promise<string | undefined> {
+    await link.evaluate((el) => {
+      (window as unknown as { probe: Element }).probe = el;
+    });
+    const cdp = await page.context().newCDPSession(page);
+    const { result } = await cdp.send('Runtime.evaluate', { expression: 'window.probe' });
+    const { node } = await cdp.send('DOM.describeNode', { objectId: result.objectId });
+    const { nodes } = await cdp.send('Accessibility.getPartialAXTree', { backendNodeId: node.backendNodeId, fetchRelatives: false });
+    return nodes[0]?.name?.value as string | undefined;
+  }
+
+  const LINKS = `
+    <h2 id="card-title">Release notes</h2>
+    <a11y-anchor><a id="text" href="https://x.example/" target="_blank">Docs <abbr title="Application">API</abbr></a></a11y-anchor>
+    <a11y-anchor><a id="image" href="https://x.example/m" target="_blank"><img alt="Mastodon" width="16" height="16" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="></a></a11y-anchor>
+    <a11y-anchor><a id="labelled" href="https://x.example/r" target="_blank" aria-labelledby="card-title">Read</a></a11y-anchor>
+    <a11y-anchor><a id="own" href="https://x.example/o" target="_blank" aria-label="Own label">x</a></a11y-anchor>`;
+
+  const EXPECTED = {
+    text: 'Docs API (opens in new tab)',
+    image: 'Mastodon (opens in new tab)',
+    labelled: 'Release notes (opens in new tab)',
+    own: 'Own label (opens in new tab)',
+  };
+
+  test('text, image, aria-labelledby and aria-label links each keep their own name, plus the suffix', async ({ page, browserName }) => {
+    await setUp(page, LINKS);
+    for (const name of Object.values(EXPECTED)) await expect(page.getByRole('link', { name, exact: true })).toBeVisible();
+    if (browserName !== 'chromium') return;
+    for (const [id, name] of Object.entries(EXPECTED)) {
+      expect(await axName(page, page.locator(`#${id}`))).toBe(name);
+    }
+  });
+
+  test('the name follows link text a framework edits in place', async ({ page, browserName }) => {
+    await setUp(page, LINKS);
+    await page.evaluate(() => {
+      (document.getElementById('text')!.firstChild as Text).data = 'Guide ';
+    });
+    await expect(page.getByRole('link', { name: 'Guide API (opens in new tab)', exact: true })).toBeVisible();
+    if (browserName === 'chromium') expect(await axName(page, page.locator('#text'))).toBe('Guide API (opens in new tab)');
+  });
+
+  test('a link inside an open modal keeps the suffix while the page behind is inert', async ({ page, browserName }) => {
+    await setUp(page, `
+      <main><p>Page</p></main>
+      <a11y-modal id="m"><h2>Links</h2><a11y-anchor><a id="in-modal" href="https://x.example/" target="_blank">Docs</a></a11y-anchor></a11y-modal>`);
+    await page.evaluate(() => (document.getElementById('m') as HTMLElement & { show(): void }).show());
+    await expect(page.locator('main')).toHaveAttribute('inert', '');
+    await expect(page.locator('.a11y-hidden-text')).not.toHaveAttribute('inert', '');
+    await expect(page.getByRole('link', { name: 'Docs (opens in new tab)', exact: true })).toBeVisible();
+    if (browserName === 'chromium') expect(await axName(page, page.locator('#in-modal'))).toBe('Docs (opens in new tab)');
+  });
+
+  for (const shadow of [false, true]) {
+    test(`in a ${shadow ? 'shadow-DOM' : 'light-DOM'} widget, nothing is added inside the widget's markup`, async ({ page, browserName }) => {
+      await page.goto('/e2e/widget.html');
+      await page.waitForFunction(() => !!customElements.get('a11y-anchor'));
+      await page.evaluate((useShadow) => {
+        const host = document.createElement('my-widget');
+        document.body.append(host);
+        const root: ParentNode = useShadow ? host.attachShadow({ mode: 'open' }) : host;
+        const mount = document.createElement('div');
+        mount.className = 'mount';
+        mount.innerHTML = '<a11y-anchor><a href="https://x.example/" target="_blank">Docs</a></a11y-anchor>';
+        root.append(mount);
+      }, shadow);
+      await expect(page.getByRole('link', { name: 'Docs (opens in new tab)', exact: true })).toBeVisible();
+      const where = await page.evaluate(() => {
+        const host = document.querySelector('my-widget')!;
+        const root = host.shadowRoot ?? host;
+        return {
+          inMount: !!root.querySelector('.mount .a11y-hidden-text'),
+          inShadowRoot: !!host.shadowRoot && Array.from(host.shadowRoot.children).some((c) => c.classList.contains('a11y-hidden-text')),
+          inBody: Array.from(document.body.children).some((c) => c.classList.contains('a11y-hidden-text')),
+          mountHtml: root.querySelector('.mount')!.innerHTML,
+        };
+      });
+      expect(where.inMount).toBe(false);
+      expect(shadow ? where.inShadowRoot : where.inBody).toBe(true);
+      expect(where.mountHtml).toMatch(/^<a11y-anchor><a [^>]+>Docs<\/a><\/a11y-anchor>$/);
+      if (browserName === 'chromium') {
+        expect(await axName(page, page.locator('my-widget a'))).toBe('Docs (opens in new tab)');
+      }
+    });
+  }
 });

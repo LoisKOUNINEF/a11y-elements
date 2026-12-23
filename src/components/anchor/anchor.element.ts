@@ -1,6 +1,8 @@
 import { A11yWrapperElement } from '../../core/a11y-wrapper-element.js';
 import { announce } from '../../core/announce.js';
 import { syncAttr } from '../../core/dom-sync.js';
+import { HIDDEN_TEXT_ID_PREFIX, hiddenTextId } from '../../core/hidden-text.js';
+import { nextId } from '../../core/ids.js';
 import { formatString, getString } from '../../core/strings.js';
 import { doc } from '../../core/safe-dom.js';
 
@@ -41,6 +43,46 @@ function prefersReducedMotion(): boolean {
   return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 }
 
+/** What this element added to a link for its new-tab name, to take off again. */
+interface NewTabName {
+  /** The ids appended to `aria-labelledby`, the suffix's last. */
+  ids: string[];
+  /** The `id` given to a link that had none, or `null`. */
+  generatedId: string | null;
+}
+
+function labelledBy(anchor: HTMLAnchorElement): string[] {
+  return (anchor.getAttribute('aria-labelledby') ?? '').split(/\s+/).filter(Boolean);
+}
+
+/** The prefix of the `id` given to a link that had none, so it can name itself. */
+const LINK_ID_PREFIX = 'a11y-anchor';
+
+/**
+ * The link's own `aria-labelledby` ids, without what this element appended (`added`): taken off
+ * the end, where it wrote them. When the page has rewritten the list since, or the link is a copy
+ * of one set up elsewhere (a clone carries its list), only suffix ids are dropped: the others (the
+ * link's own id among them) are the page's choice.
+ */
+function ownLabelledBy(anchor: HTMLAnchorElement, added: readonly string[]): string[] {
+  const ids = labelledBy(anchor);
+  const start = ids.length - added.length;
+  if (added.length && start >= 0 && added.every((id, i) => ids[start + i] === id)) return ids.slice(0, start);
+  return ids.filter((id) => !id.startsWith(HIDDEN_TEXT_ID_PREFIX));
+}
+
+/**
+ * Gives a copied link (`cloneNode()`, a carousel's loop copies) its own id when it carries the one
+ * generated for the link it was copied from, which another element holds first. Returns the id it
+ * dropped, to take out of the link's list too, or `null`.
+ */
+function renameCopiedId(anchor: HTMLAnchorElement): string | null {
+  const id = anchor.id;
+  if (!id.startsWith(`${LINK_ID_PREFIX}-`) || doc.getElementById(id) === anchor) return null;
+  anchor.id = nextId(LINK_ID_PREFIX);
+  return id;
+}
+
 /** Targets currently made focusable by a jump, mapped to their own `tabindex` (`null` = none) to restore on blur. */
 const pendingTabindexRestores = new WeakMap<HTMLElement, string | null>();
 
@@ -51,7 +93,12 @@ const pendingTabindexRestores = new WeakMap<HTMLElement, string | null>();
  *   `_self`/`_parent`/`_top`): adds `noopener noreferrer` to `rel`
  *   (security — an opened page can't reach back via `window.opener`) and
  *   appends "(opens in new tab)" to the accessible name, so it isn't a
- *   surprise to screen-reader/keyboard users.
+ *   surprise to screen-reader/keyboard users. The link names itself plus a
+ *   hidden suffix, `aria-labelledby="<its id> <suffix id>"`, so its own name
+ *   (`aria-label`, text, `<img alt>`…) stays live, and nothing is inserted
+ *   into markup a framework renders: the suffix is in `hiddenTextId()`'s
+ *   container. A link with its own `aria-labelledby` gets the suffix id
+ *   appended. It may get a generated `id`.
  * - **Internal same-page anchors** (`href="#id"`): native browser jump-links
  *   are jarring for keyboard/AT users — no scroll animation, and focus isn't
  *   moved to the target, so subsequent Tab presses continue from wherever
@@ -62,7 +109,7 @@ const pendingTabindexRestores = new WeakMap<HTMLElement, string | null>();
  *   live region for screen-reader users. The fragment is still added to the
  *   URL and history (`history.pushState`, so no `hashchange` and no
  *   `:target` update). A link whose target doesn't exist is left to the
- *   browser. Space also activates (native anchors only activate on Enter).
+ *   browser. Like any link, it follows on Enter only: Space scrolls the page.
  *
  * Both built-in strings can be translated: `new-tab-label="…"` /
  * `navigated-label="… {name}"` on this element, else `setStrings({
@@ -78,32 +125,19 @@ export class AnchorElement extends A11yWrapperElement {
     return ['new-tab-label', 'navigated-label'];
   }
 
-  /** Each link's own `aria-label` before this element touched it, so the new-tab suffix is never applied twice and can be undone. */
-  private _originalLabels = new WeakMap<HTMLAnchorElement, string | null>();
-  /** The `aria-label` this element last left on each link: a different one means the consumer changed it since. */
-  private _writtenLabels = new WeakMap<HTMLAnchorElement, string | null>();
+  private _newTabNames = new WeakMap<HTMLAnchorElement, NewTabName>();
 
   protected override _sync(): void {
     const anchor = this.querySelector<HTMLAnchorElement>('a[href]');
     if (!anchor) return;
 
-    const currentLabel = anchor.getAttribute('aria-label');
-    if (!this._originalLabels.has(anchor) || currentLabel !== this._writtenLabels.get(anchor)) {
-      this._originalLabels.set(anchor, currentLabel); // first sight, or the consumer set a new label
-    }
-    const originalLabel = this._originalLabels.get(anchor) ?? null;
-
-    if (opensNewContext(anchor.getAttribute('target'))) {
+    const newTab = opensNewContext(anchor.getAttribute('target'));
+    if (newTab) {
       const rel = new Set((anchor.getAttribute('rel') ?? '').split(/\s+/).filter(Boolean));
       rel.add('noopener').add('noreferrer');
       syncAttr(anchor, 'rel', [...rel].join(' '));
-      const base = originalLabel || anchor.textContent?.trim() || anchor.getAttribute('href') || '';
-      const suffix = this.getAttribute('new-tab-label') ?? getString('opensInNewTab');
-      syncAttr(anchor, 'aria-label', `${base} ${suffix}`.trim());
-    } else {
-      syncAttr(anchor, 'aria-label', originalLabel);
     }
-    this._writtenLabels.set(anchor, anchor.getAttribute('aria-label'));
+    this._syncNewTabName(anchor, newTab);
 
     // `href` is read at activation time, not captured here, so a link
     // whose href changes later is handled according to its current value.
@@ -120,14 +154,35 @@ export class AnchorElement extends A11yWrapperElement {
         this._activateInternalAnchor(target, id);
       };
       this.listen(anchor, 'click', activate);
-      this.listen(anchor, 'keydown', (e) => {
-        if ((e as KeyboardEvent).key === ' ') activate(e);
-      });
+      // The page may have removed the suffix since: put it back before a screen reader reads the link.
+      this.listen(anchor, 'focus', () => this._sync());
     });
   }
 
   protected override onStringsChange(): void {
     this._sync();
+  }
+
+  /** Points `aria-labelledby` at the link itself and the suffix, or takes off what it added. */
+  private _syncNewTabName(anchor: HTMLAnchorElement, newTab: boolean): void {
+    const added = this._newTabNames.get(anchor) ?? { ids: [], generatedId: null };
+    const copiedId = added.generatedId ? null : renameCopiedId(anchor);
+    const own = ownLabelledBy(anchor, added.ids).filter((id) => id !== copiedId);
+    const suffixText = this.getAttribute('new-tab-label') ?? getString('opensInNewTab');
+    const suffixId = newTab && suffixText.trim() ? hiddenTextId(anchor, suffixText) : null;
+
+    if (!suffixId) {
+      syncAttr(anchor, 'aria-labelledby', own.length ? own.join(' ') : null);
+      if (added.generatedId && anchor.id === added.generatedId) anchor.removeAttribute('id');
+      this._newTabNames.delete(anchor);
+      return;
+    }
+    // Its own list names it; else it names itself (its aria-label, or its content).
+    let generatedId = added.generatedId ?? (copiedId ? anchor.id : null);
+    if (!own.length && !anchor.id) anchor.id = generatedId = nextId(LINK_ID_PREFIX);
+    const ids = own.length ? [suffixId] : [anchor.id, suffixId];
+    syncAttr(anchor, 'aria-labelledby', [...own, ...ids].join(' '));
+    this._newTabNames.set(anchor, { ids, generatedId });
   }
 
   private _activateInternalAnchor(target: HTMLElement, id: string): void {

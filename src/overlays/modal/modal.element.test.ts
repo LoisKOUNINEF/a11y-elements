@@ -64,6 +64,44 @@ describe('a11y-modal', () => {
   });
 });
 
+describe('a11y-modal — role and description', () => {
+  const wrapper = () => document.querySelector('.a11y-modal-wrapper')!;
+
+  it('is a dialog by default, an alertdialog with alert, also when alert changes while open', () => {
+    const el = mount() as HTMLElement & { open: boolean; alert: boolean };
+    el.open = true;
+    expect(wrapper().getAttribute('role')).toBe('dialog');
+    el.alert = true;
+    expect(el.hasAttribute('alert')).toBe(true);
+    expect(wrapper().getAttribute('role')).toBe('alertdialog');
+    el.removeAttribute('alert');
+    expect(wrapper().getAttribute('role')).toBe('dialog');
+  });
+
+  it('is described by dialog-description (an id, else a selector in its content), and follows it', () => {
+    const el = mount('<h2>Delete?</h2><p class="msg">Gone for good.</p><p id="other">Other</p>') as HTMLElement & { open: boolean };
+    el.setAttribute('dialog-description', '.msg');
+    el.open = true;
+    const msg = el.querySelector('.msg')!;
+    expect(wrapper().getAttribute('aria-describedby')).toBe(msg.id);
+    expect(msg.id).not.toBe('');
+    el.setAttribute('dialog-description', 'other');
+    expect(wrapper().getAttribute('aria-describedby')).toBe('other');
+    el.setAttribute('dialog-description', '.missing');
+    expect(wrapper().hasAttribute('aria-describedby')).toBe(false);
+    expect(wrapper().getAttribute('aria-labelledby')).toBe(el.querySelector('h2')!.id); // the name is kept
+  });
+
+  it('has no description without dialog-description, and ignores an id outside its content', () => {
+    document.body.insertAdjacentHTML('beforeend', '<p id="outside">Elsewhere</p>');
+    const el = mount() as HTMLElement & { open: boolean };
+    el.open = true;
+    expect(wrapper().hasAttribute('aria-describedby')).toBe(false);
+    el.setAttribute('dialog-description', 'outside');
+    expect(wrapper().hasAttribute('aria-describedby')).toBe(false);
+  });
+});
+
 describe('a11y-modal — translated close button', () => {
   afterEach(() => resetStrings());
 

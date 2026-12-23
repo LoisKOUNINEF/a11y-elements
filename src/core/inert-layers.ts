@@ -1,5 +1,6 @@
 /** Modal layers: what's `inert` behind the top one, and the z-index the passive regions stack above. */
 import { LIVE_ANNOUNCER_CLASS } from './announce.js';
+import { HIDDEN_TEXT_CLASS } from './hidden-text.js';
 import { syncLiveOwnership } from './live-ownership.js';
 import { computedZIndex } from './overlay-stack.js';
 import { state, topLayer, type InertLayer } from './overlay-state.js';
@@ -52,6 +53,8 @@ function syncInert(): void {
       if (child === top.keep || child.contains(top.keep) || top.exempt?.(child)) continue;
       // announce()'s regions: nothing to reach in them, and inert would silence them.
       if (child.classList.contains(LIVE_ANNOUNCER_CLASS)) continue;
+      // Hidden texts: never displayed, and inert would drop them from the names that reference them.
+      if (child.classList.contains(HIDDEN_TEXT_CLASS)) continue;
       wanted.add(child);
     }
   }
